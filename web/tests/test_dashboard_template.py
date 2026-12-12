@@ -51,6 +51,12 @@ class DashboardTemplateTests(unittest.TestCase):
         missing = sorted(p for p in paths if not matches_rule(p, rules))
         self.assertEqual(missing, [])
 
+    def test_hidden_attribute_always_hides(self):
+        # classes such as .aviso-sma set display:flex, which beats the hidden attribute;
+        # the panel toggles .hidden everywhere (e.g. the ✕ of the SMA notice)
+        css = TEMPLATE.read_text(encoding="utf-8")
+        self.assertRegex(css, r"\[hidden\]\s*\{\s*display\s*:\s*none\s*!important")
+
     def test_javascript_parses(self):
         import shutil
         import subprocess
