@@ -26,6 +26,7 @@ import argparse
 import configparser
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -154,6 +155,18 @@ def ensure_venv(base_python: str = sys.executable, log: Log = print) -> None:
         raise SmaError("pip install falhou: " + (proc.stderr or proc.stdout).strip()[-500:])
 
 
+def parse_plan(out: str) -> dict:
+    """The JSON plan that manual.py -oo prints after its log lines. On Windows SMA prints
+    paths with bare backslashes (C:\\Users\\...), which is not valid JSON: escape them."""
+    start = out.find("\n{")
+    text = out[start + 1:] if start >= 0 else out
+    try:
+        return json.loads(text)
+    except ValueError:
+        # a backslash that does not already start \\ or \" becomes \\ (\\ and \" stay as they are)
+        return json.loads(re.sub(r'\\(\\|")|\\', lambda m: m.group(0) if m.group(1) else "\\\\", text))
+
+
 def smoke_test(log: Log = print) -> None:
     """SMA imports with our patches and plans a conversion of a tiny generated sample."""
     py = venv_python()
@@ -185,9 +198,8 @@ def smoke_test(log: Log = print) -> None:
                               cwd=str(SMA_DIR), capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=180)
         out = proc.stdout
-        start = out.find("\n{")
         try:
-            plan = json.loads(out[start + 1:] if start >= 0 else out)
+            plan = parse_plan(out)
         except ValueError:
             raise SmaError("o SMA não gerou o plano de conversão: " + (proc.stderr or out).strip()[-500:]) from None
         commands = " ".join(plan.get("ffmpeg_commands") or [])
