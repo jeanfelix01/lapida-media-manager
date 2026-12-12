@@ -201,7 +201,7 @@ O painel não tem login próprio: **não exponha a porta 5000 na internet**. Par
 - **Histórico:** cada arquivo convertido, com tamanhos, tempos por etapa e log.
 - **Configurações:** tudo o que foi descrito acima.
 
-Ordem da fila: itens com prioridade manual → lote pausado retomando → automação → Acervo. Um lote do Acervo pausa entre episódios quando chega item da automação.
+Ordem da fila: itens com prioridade manual → lote pausado retomando → automação → Acervo. Um lote do Acervo pausa entre episódios quando chega item da automação. Pausar a automação faz o mesmo com qualquer lote em andamento: o episódio atual termina (com envio) e o resto continua quando você retomar.
 
 ## Modos de processamento e perfis
 
