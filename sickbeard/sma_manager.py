@@ -54,16 +54,25 @@ class SmaError(RuntimeError):
 # ── helpers ────────────────────────────────────────────────────────
 
 
-def git(*args: str, cwd: Path = SMA_DIR, timeout: int = 300) -> str:
+def _run_git(args: tuple[str, ...], cwd: Path | None, timeout: int) -> bytes:
     exe = shutil.which("git")
     if not exe:
         raise SmaError("git não encontrado no PATH (instale o Git: https://git-scm.com/downloads)")
-    proc = subprocess.run([exe, *args], cwd=str(cwd), capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout)
+    # cwd is resolved at call time: SMA_DIR may be replaced (tests)
+    proc = subprocess.run([exe, *args], cwd=str(cwd or SMA_DIR), capture_output=True, timeout=timeout)
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout).strip().splitlines()
+        detail = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip().splitlines()
         raise SmaError(f"git {' '.join(args)} falhou: {detail[-1] if detail else proc.returncode}")
-    return proc.stdout.strip()
+    return proc.stdout
+
+
+def git(*args: str, cwd: Path | None = None, timeout: int = 300) -> str:
+    return _run_git(args, cwd, timeout).decode("utf-8", "replace").strip()
+
+
+def git_bytes(*args: str, cwd: Path | None = None, timeout: int = 300) -> bytes:
+    """Raw output: a diff kept for a rollback must not go through newline translation."""
+    return _run_git(args, cwd, timeout)
 
 
 def read_lock() -> dict:
@@ -111,8 +120,17 @@ def _commit_info(rev: str) -> dict:
 
 def clean_tree() -> None:
     """Back to the pristine upstream files of HEAD (ignored files such as .venv and
-    config/custom.py are kept)."""
+    config/custom.py are kept).
+
+    core.filemode = false: a clone made on macOS/Linux and used on Windows shows every
+    script as changed (executable bit only); reset --hard cannot undo that and the next
+    checkout aborts on any of them that upstream changed."""
+    git("config", "core.filemode", "false")
     git("reset", "--hard", "-q", "HEAD")
+
+
+def checkout(rev: str) -> None:
+    git("-c", "advice.detachedHead=false", "checkout", "-q", "--force", "--detach", rev)
 
 
 def apply_patches(log: Log = print) -> None:
@@ -232,7 +250,7 @@ def install(base_python: str = sys.executable, commit: str | None = None, log: L
     else:
         git("fetch", "-q", lock["repo"], lock["branch"], timeout=300)
     clean_tree()
-    git("-c", "advice.detachedHead=false", "checkout", "-q", "--detach", target)
+    checkout(target)
     log(f"SMA no commit {head()[:7]}")
     _prepare(log)
     ensure_venv(base_python, log)
@@ -267,7 +285,7 @@ def update(commit: str | None = None, pin: bool = False, log: Log = print) -> di
     """Move to `commit` (default: latest upstream). Rolls back on any failure."""
     lock = read_lock()
     old = head()
-    working = git("diff", "--binary")  # the tree that works today (upstream + our patches)
+    working = git_bytes("diff", "--binary")  # the tree that works today (upstream + our patches)
     git("fetch", "-q", lock["repo"], lock["branch"], timeout=300)
     target = git("rev-parse", commit or "FETCH_HEAD")
     if target == old:
@@ -276,7 +294,7 @@ def update(commit: str | None = None, pin: bool = False, log: Log = print) -> di
     log(f"atualizando o SMA: {old[:7]} -> {target[:7]}")
     try:
         clean_tree()
-        git("-c", "advice.detachedHead=false", "checkout", "-q", "--detach", target)
+        checkout(target)
         _prepare(log)
         ensure_venv(log=log)
         smoke_test(log)
@@ -285,10 +303,10 @@ def update(commit: str | None = None, pin: bool = False, log: Log = print) -> di
         log(f"voltando para {old[:7]}...")
         try:
             clean_tree()
-            git("-c", "advice.detachedHead=false", "checkout", "-q", "--detach", old)
-            if working:
-                with tempfile.NamedTemporaryFile("w", suffix=".patch", delete=False, encoding="utf-8") as fh:
-                    fh.write(working + "\n")
+            checkout(old)
+            if working.strip():
+                with tempfile.NamedTemporaryFile("wb", suffix=".patch", delete=False) as fh:
+                    fh.write(working)
                 try:
                     git("apply", "--whitespace=nowarn", fh.name)
                 finally:
@@ -319,7 +337,7 @@ def save_patches(log: Log = print) -> None:
     keep = set()
     for i, name in enumerate(files, start=len(existing) + 1):
         target = by_file.get(name) or PATCH_DIR / f"{i:02d}-{name.replace('/', '-').removesuffix('.py')}.patch"
-        target.write_text(git("diff", "--", name) + "\n", encoding="utf-8")
+        target.write_bytes(git_bytes("diff", "--", name))
         keep.add(target.name)
         log(f"salvo: {target.name}")
     for name, p in existing.items():
