@@ -294,8 +294,9 @@
           <option>qsv-fast</option><option>qsv-quality</option><option>amd</option><option>bc250</option><option>cpu</option></select></div>
       </div>
       <div class="grade" style="margin-top:10px">
-        <div class="campo"><label for="m-series">Nome da série (inferido da pasta)</label><input id="m-series" placeholder="Ex.: Oz"><span class="dica" id="m-year"></span></div>
-        <div class="campo"><label for="m-tvdb">TVDB ID confirmado</label><div class="linha-acoes"><input id="m-tvdb" placeholder="ID ou buscar" style="flex:1"><button id="m-btn-tvdb">Buscar TVDB</button></div></div>
+        <div class="campo"><label for="m-media">Tipo</label><select id="m-media"><option value="episode">Série</option><option value="movie">Filme (título e ano da pasta; sem TVDB)</option></select></div>
+        <div class="campo m-so-serie"><label for="m-series">Nome da série (inferido da pasta)</label><input id="m-series" placeholder="Ex.: Oz"><span class="dica" id="m-year"></span></div>
+        <div class="campo m-so-serie"><label for="m-tvdb">TVDB ID confirmado</label><div class="linha-acoes"><input id="m-tvdb" placeholder="ID ou buscar" style="flex:1"><button id="m-btn-tvdb">Buscar TVDB</button></div></div>
         <div class="campo" id="m-tvdb-grupo" hidden><label for="m-tvdb-lista">Confirme a série correta</label><select id="m-tvdb-lista"></select></div>
         <div class="campo"><label for="m-skip">Tag dos convertidos</label><input id="m-skip" value="" placeholder="vazio = sem tag"></div>
       </div>
@@ -786,8 +787,16 @@ function configManual() {
     origin_path: $('#m-origin').value.trim(), work_dir: $('#m-work').value.trim(), mode: $('#m-mode').value,
     platform_target: $('#m-platform').value, series_name: $('#m-series').value.trim(), tvdbid: $('#m-tvdb').value.trim(),
     skip_tag: $('#m-skip').value.trim(), delete_original: $('#m-delete').checked, recursive: $('#m-recursive').checked,
+    media: $('#m-media').value,
   };
 }
+
+function tipoManual() {
+  const filme = $('#m-media').value === 'movie';
+  document.querySelectorAll('.m-so-serie').forEach(el => { el.hidden = filme; });
+  if (filme) $('#m-tvdb-grupo').hidden = true;
+}
+$('#m-media').addEventListener('change', tipoManual);
 
 function preencherManual(c) {
   $('#m-origin').value = c.origin_path || ''; $('#m-work').value = c.work_dir || '';

@@ -1601,13 +1601,18 @@ def api_files():
 @app.route("/api/run", methods=["POST"])
 def api_run():
     data = request.get_json(silent=True) or {}
-    try:
-        data = _resolve_tvdb_for_config(data)
-    except (HTTPError, URLError, TimeoutError, ValueError) as exc:
-        return jsonify({"error": f"Não foi possível consultar o TVDB: {exc}"}), 502
+    is_movie = str(data.get("media") or "").strip() == "movie"
+    if is_movie:
+        # movies: the runner takes title/year from the "Title (Year)" folder; no TVDB
+        data = {k: v for k, v in data.items() if k not in ("tvdbid", "series_name")}
+    else:
+        try:
+            data = _resolve_tvdb_for_config(data)
+        except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+            return jsonify({"error": f"Não foi possível consultar o TVDB: {exc}"}), 502
     inferred_name, inferred_year = _infer_series_from_origin(str(data.get("origin_path") or ""))
     effective_name = str(data.get("series_name") or "").strip() or inferred_name
-    if effective_name and not str(data.get("tvdbid") or "").strip():
+    if not is_movie and effective_name and not str(data.get("tvdbid") or "").strip():
         return jsonify({
             "error": f"Não foi possível validar automaticamente {effective_name} ({inferred_year}). Confirme a série em Buscar TVDB ou informe o TVDB ID antes de executar."
         }), 400
