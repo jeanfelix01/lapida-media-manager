@@ -74,7 +74,7 @@ Sonarr/Radarr ──webhook/histórico──▶ fila (SQLite) ──▶ análise
 ## Requisitos
 
 - **Python 3.9+** e **Git**.
-- **ffmpeg + ffprobe** no PATH. Para aceleração de hardware, um build com o encoder da sua placa:
+- **ffmpeg + ffprobe** no PATH, versão **9.1+ ou 8.x**. Evite o **9.0.x**: ele corta o áudio quando uma legenda (por exemplo a forçada) termina antes do fim do vídeo. Para aceleração de hardware, um build com o encoder da sua placa:
   Intel Quick Sync (`h264_qsv`), NVIDIA (`h264_nvenc`), AMD VA-API (`h264_vaapi`) ou Apple (`h264_videotoolbox`). Sem GPU, `libx264` (CPU).
 - Opcional: **rclone** (fallback do Google Drive), Sonarr v3+/Radarr v3+, Plex, um bot do Telegram.
 - Sistema: Windows 10/11 (o ambiente de produção usado no desenvolvimento), macOS ou Linux.
@@ -249,7 +249,7 @@ O SMA não fica neste repositório. O `sickbeard/sma_manager.py` cuida dele:
 - **`sickbeard/sma-patches/`**: as mudanças que fazemos no código do SMA, reaplicadas a cada instalação/atualização:
   1. `01-nvenc-constant-quality`: NVENC em qualidade constante (`-rc vbr -cq`) em vez de QP fixo;
   2. `02-ffmpeg-path-windows`: `ffmpeg = ffmpeg` encontra o `ffmpeg.exe` pelo PATH no Windows e aceita caminhos com `\`;
-  3. `03-copy-external-text-subtitle`: legenda externa `.srt` é copiada em vez de reconvertida (reconverter SRT→SRT fazia o ffmpeg 9 cortar o áudio).
+  3. `03-copy-external-text-subtitle`: legenda externa `.srt` é copiada em vez de reconvertida.
 - **`sickbeard/sma-overlay/config/custom.py`**: o hook que o SMA carrega (seleção de legendas/áudio em português).
 
 **Pelo painel:** a cada 6 h o app consulta o SMA oficial. Havendo novidades, aparece uma faixa no topo com a lista de mudanças e o botão **Atualizar agora**. A atualização só começa sem conversão em andamento e bloqueia novas conversões até terminar. Ela baixa a versão nova, reaplica os patches e o `custom.py`, instala dependências novas e roda o teste. **Se qualquer passo falhar, volta sozinha para a versão anterior** e mostra o motivo (ex.: "o patch 03 não encaixa nesta versão").

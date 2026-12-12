@@ -48,6 +48,8 @@ if ($LASTEXITCODE -ne 0) { throw "Python 3.9 ou mais novo é necessário ($(& $p
 
 if (-not (Ensure-Tool "ffmpeg" "Gyan.FFmpeg" "ffmpeg")) {
     Warn "ffmpeg/ffprobe fora do PATH: a conversão precisa deles (choco install ffmpeg também serve)."
+} elseif ((& ffmpeg -hide_banner -version 2>$null | Select-Object -First 1) -match 'version n?9\.0([.\- ]|$)') {
+    Warn "ffmpeg 9.0.x detectado: ele corta o áudio quando uma legenda termina antes do fim. Use 9.1+ ou 8.x."
 }
 if (-not (Get-Command rclone -ErrorAction SilentlyContinue)) {
     Warn "rclone não encontrado (opcional: só para o fallback do Google Drive)."

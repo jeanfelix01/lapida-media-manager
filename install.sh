@@ -18,6 +18,8 @@ command -v "$PYTHON" >/dev/null || die "Python 3 não encontrado (macOS: brew in
 command -v git >/dev/null || die "git não encontrado (macOS: xcode-select --install; Debian/Ubuntu: sudo apt install git)"
 if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
   warn "ffmpeg/ffprobe fora do PATH (macOS: brew install ffmpeg; Debian/Ubuntu: sudo apt install ffmpeg). A conversão precisa deles."
+elif ffmpeg -hide_banner -version 2>/dev/null | head -n1 | grep -Eq 'version n?9\.0([.-]|$| )'; then
+  warn "ffmpeg 9.0.x detectado: ele corta o áudio quando uma legenda termina antes do fim. Use 9.1+ ou 8.x."
 fi
 command -v rclone >/dev/null || warn "rclone não encontrado (opcional: só para o fallback do Google Drive)."
 
