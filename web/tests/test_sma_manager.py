@@ -99,3 +99,15 @@ class UpdateTests(unittest.TestCase):
         self.assertTrue(result["rolled_back"], result)
         self.assertEqual(sma_manager.head(), self.c1)
         self.assertEqual((self.sma / "crlf.txt").read_bytes(), patched)
+
+
+@unittest.skipUnless(sma_manager.venv_python().is_file(), "SMA não instalado")
+class SmaLanguageTests(unittest.TestCase):
+    """sma-patches/04: external subtitle suffixes in IETF form (pt-br) are understood."""
+
+    def test_ietf_codes(self):
+        code = ("from resources.lang import getAlpha3TCode as g; "
+                "print(' '.join(g(c) for c in ['pt-br', 'pt_BR', 'en-us', 'pt', 'por', 'xx-yy', 'r']))")
+        out = subprocess.run([str(sma_manager.venv_python()), "-c", code], cwd=str(sma_manager.SMA_DIR),
+                             capture_output=True, text=True, timeout=60).stdout.split()
+        self.assertEqual(out, ["por", "por", "eng", "por", "por", "und", "und"])

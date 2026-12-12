@@ -1,0 +1,16 @@
+diff --git a/resources/lang.py b/resources/lang.py
+index f889ac1..d3e34dd 100644
+--- a/resources/lang.py
++++ b/resources/lang.py
+@@ -9,6 +9,11 @@ def getAlpha3TCode(code, default=None):
+ 
+     code = code.strip().lower().replace('.', '')
+ 
++    # media-manager: IETF/locale suffixes such as "pt-br", "pt_BR" or "en-us" (common in
++    # external subtitle names) are read by their language part.
++    if len(code) > 3 and code[2:3] in ('-', '_') or len(code) > 4 and code[3:4] in ('-', '_'):
++        code = code.replace('_', '-').split('-', 1)[0]
++
+     if len(code) == 3:
+         try:
+             lang = Language(code).alpha3t
