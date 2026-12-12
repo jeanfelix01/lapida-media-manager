@@ -33,3 +33,69 @@ class ParsePlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+import os  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+from unittest import mock  # noqa: E402
+
+
+def _git(cwd, *args):
+    subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
+
+
+@unittest.skipUnless(shutil.which("git"), "git ausente")
+class UpdateTests(unittest.TestCase):
+    """update() against real git repos: an 'upstream' and a clone with our local changes."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="mm-sma-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        up = self.tmp / "upstream"
+        up.mkdir()
+        _git(up, "init", "-q", "-b", "master")
+        _git(up, "config", "user.email", "t@t")
+        _git(up, "config", "user.name", "t")
+        _git(up, "config", "core.autocrlf", "false")
+        (up / "script.py").write_text("print(1)\n")
+        (up / "crlf.txt").write_bytes(b"one\r\ntwo\r\n")
+        _git(up, "add", "-A")
+        _git(up, "commit", "-q", "-m", "c1")
+        self.c1 = subprocess.run(["git", "rev-parse", "HEAD"], cwd=up, capture_output=True, text=True).stdout.strip()
+        (up / "script.py").write_text("print(2)\n")
+        _git(up, "commit", "-q", "-am", "c2")
+        self.sma = self.tmp / "sma"
+        _git(self.tmp, "clone", "-q", str(up), str(self.sma))
+        _git(self.sma, "config", "core.autocrlf", "false")
+        _git(self.sma, "checkout", "-q", "--detach", self.c1)
+        lock = self.tmp / "sma.lock"
+        lock.write_text(f"[sma]\nrepo = {up}\nbranch = master\ncommit = {self.c1}\n")
+        for name, value in (("SMA_DIR", self.sma), ("PATCH_DIR", self.tmp / "nopatches"),
+                            ("OVERLAY_DIR", self.tmp / "nooverlay"), ("LOCK_FILE", lock)):
+            patcher = mock.patch.object(sma_manager, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        mock.patch.object(sma_manager, "ensure_venv", lambda *a, **k: None).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def test_mode_only_changes_do_not_block_the_update(self):
+        # a clone made on macOS/Linux, used on Windows: every script looks executable-changed
+        _git(self.sma, "config", "core.filemode", "true")
+        os.chmod(self.sma / "script.py", 0o755)
+        with mock.patch.object(sma_manager, "smoke_test", lambda *a, **k: None):
+            result = sma_manager.update(log=lambda _m: None)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual((self.sma / "script.py").read_text(), "print(2)\n")
+
+    def test_failed_update_restores_the_working_tree_byte_for_byte(self):
+        patched = b"one\r\nPATCHED\r\ntwo\r\n"
+        (self.sma / "crlf.txt").write_bytes(patched)  # stands for our patches
+        boom = mock.Mock(side_effect=sma_manager.SmaError("teste falhou"))
+        with mock.patch.object(sma_manager, "smoke_test", boom):
+            result = sma_manager.update(log=lambda _m: None)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["rolled_back"], result)
+        self.assertEqual(sma_manager.head(), self.c1)
+        self.assertEqual((self.sma / "crlf.txt").read_bytes(), patched)
