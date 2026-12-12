@@ -1510,6 +1510,10 @@ def _remove_stale_prefetch(work_dir: Path, max_age: float = PREFETCH_KEEP_SECOND
             print(f"[{ts()}] AVISO: nao foi possivel remover pre-download antigo {mark.name}: {exc}")
 
 
+# Batch stopping: a pre-download whose file did not grow for this long is abandoned (hung read).
+PREFETCH_STALL_SECONDS = 180
+
+
 class _Prefetcher:
     """Downloads upcoming episodes into work_dir in background threads.
 
@@ -1577,13 +1581,35 @@ class _Prefetcher:
             thread.join()
         return state["error"] is None and (self.work_dir / origin_file.name).is_file()
 
-    def keep(self) -> None:
+    def _join_while_moving(self, origin_file: Path, thread: threading.Thread, stall_seconds: float) -> bool:
+        """Wait for a download while its file keeps growing. False if it stopped moving for
+        ``stall_seconds`` (a read hung on the virtual drive): the thread is left behind."""
+        partial = self.work_dir / (origin_file.name + PARTIAL_SUFFIX)
+        last_size, last_change = -1, time.monotonic()
+        while thread.is_alive():
+            thread.join(min(5.0, max(stall_seconds / 4, 0.05)))
+            try:
+                size = partial.stat().st_size
+            except OSError:
+                size = -1
+            now = time.monotonic()
+            if size != last_size:
+                last_size, last_change = size, now
+            elif now - last_change >= stall_seconds:
+                return False
+        return True
+
+    def keep(self, stall_seconds: float = PREFETCH_STALL_SECONDS) -> None:
         """Batch stopped early: let the pending downloads finish and leave them in work_dir (with their mark)
-        for the job that resumes the batch; a download that failed is deleted."""
+        for the job that resumes the batch; a download that failed is deleted. A download that stopped
+        moving is not waited for: its .partial stays and the next job resumes or restarts it."""
         for origin_file, (thread, state) in list(self._jobs.items()):
             if thread.is_alive():
                 print(f"[{ts()}] Aguardando pre-download terminar: {origin_file.name}")
-                thread.join()
+                if not self._join_while_moving(origin_file, thread, stall_seconds):
+                    print(f"[{ts()}] AVISO: pre-download parado ha {int(stall_seconds)}s, seguindo sem ele: "
+                          f"{origin_file.name}")
+                    continue
             if state["error"] is None and _kept_prefetch(self.work_dir, origin_file):
                 print(f"[{ts()}] Pre-download mantido para quando o lote continuar: {origin_file.name}")
                 continue
