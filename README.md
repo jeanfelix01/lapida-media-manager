@@ -197,7 +197,7 @@ O painel não tem login próprio: **não exponha a porta 5000 na internet**. Par
 - **Topo:** nome da instância, estado da automação, indicadores (economia, convertidos, falhas em 30 dias, fila) e o acompanhamento do job atual, com as etapas Download → Conversão → Validação → Envio → Troca e o log ao vivo.
 - **Automação:** liga/pausa, janela de horário, e a fila com filtros e ações por item: prioridade, repetir, reconverter, ver log.
 - **Acervo:** busca na biblioteca do Sonarr/Radarr, análise em segundo plano e envio para a fila (respeita ou ignora a janela, conforme você escolher).
-- **Manual:** converter uma pasta ou arquivo escolhendo modo e plataforma.
+- **Manual:** converter uma pasta ou arquivo escolhendo tipo (série, com TVDB; ou filme, com título e ano da pasta `Título (Ano)`), modo e plataforma. Útil para refazer na CPU um arquivo que o encoder de GPU recusa.
 - **Histórico:** cada arquivo convertido, com tamanhos, tempos por etapa e log.
 - **Configurações:** tudo o que foi descrito acima.
 
