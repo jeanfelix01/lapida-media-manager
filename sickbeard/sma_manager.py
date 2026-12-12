@@ -211,20 +211,28 @@ def smoke_test(log: Log = print) -> None:
                         "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=24",
                         "-f", "lavfi", "-i", "sine=duration=2",
                         "-c:v", "mpeg4", "-c:a", "mp3", "-shortest", str(sample)], check=True, timeout=60)
-        (Path(tmp) / "Smoke.S01E01.pt.srt").write_text("1\n00:00:00,000 --> 00:00:01,500\nOla\n", encoding="utf-8")
-        proc = subprocess.run([str(py), "manual.py", "-a", "-oo", "-c", str(profile), "-i", str(sample)],
-                              cwd=str(SMA_DIR), capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=180)
-        out = proc.stdout
-        try:
-            plan = parse_plan(out)
-        except ValueError:
-            raise SmaError("o SMA não gerou o plano de conversão: " + (proc.stderr or out).strip()[-500:]) from None
-        commands = " ".join(plan.get("ffmpeg_commands") or [])
-        if not commands:
-            raise SmaError("o SMA não gerou nenhum comando ffmpeg no teste")
-        if "-c:s:0 copy" not in commands:  # sma-patches/03: an external .srt is copied, not re-encoded
-            raise SmaError("o patch de legenda externa não está ativo (esperava -c:s:0 copy)")
+        # "pt-br" (sma-patches/04) and not just "pt": the usual name of a Brazilian subtitle
+        (Path(tmp) / "Smoke.S01E01.pt-br.srt").write_text("1\n00:00:00,000 --> 00:00:01,500\nOla\n", encoding="utf-8")
+        sys.path.insert(0, str(HERE))
+        import modes  # noqa: E402 - sickbeard/modes.py, next to this file
+        # full profile, and the composed one of a mode that copies subtitles (no default-language there)
+        copy_subs = modes.compose_profile(profile, "video+audio", Path(tmp) / "autoProcess.video+audio.ini")
+        for prof in (profile, copy_subs):
+            proc = subprocess.run([str(py), "manual.py", "-a", "-oo", "-c", str(prof), "-i", str(sample)],
+                                  cwd=str(SMA_DIR), capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=180)
+            out = proc.stdout
+            try:
+                plan = parse_plan(out)
+            except ValueError:
+                raise SmaError("o SMA não gerou o plano de conversão: " + (proc.stderr or out).strip()[-500:]) from None
+            commands = " ".join(plan.get("ffmpeg_commands") or [])
+            if not commands:
+                raise SmaError("o SMA não gerou nenhum comando ffmpeg no teste")
+            if "-c:s:0 copy" not in commands:  # sma-patches/03: an external .srt is copied, not re-encoded
+                raise SmaError("o patch de legenda externa não está ativo (esperava -c:s:0 copy)")
+            if "-metadata:s:s:0 language=por" not in commands:  # sma-patches/04
+                raise SmaError(f"a legenda .pt-br.srt não saiu como português ({prof.name})")
     log("teste: plano de conversão ok")
 
 
@@ -335,8 +343,12 @@ def save_patches(log: Log = print) -> None:
                 by_file[line[6:]] = p
     PATCH_DIR.mkdir(exist_ok=True)
     keep = set()
-    for i, name in enumerate(files, start=len(existing) + 1):
-        target = by_file.get(name) or PATCH_DIR / f"{i:02d}-{name.replace('/', '-').removesuffix('.py')}.patch"
+    next_number = max((int(n[:2]) for n in existing if n[:2].isdigit()), default=0) + 1
+    for name in files:
+        target = by_file.get(name)
+        if target is None:  # a file we never patched before: next free number
+            target = PATCH_DIR / f"{next_number:02d}-{name.replace('/', '-').removesuffix('.py')}.patch"
+            next_number += 1
         target.write_bytes(git_bytes("diff", "--", name))
         keep.add(target.name)
         log(f"salvo: {target.name}")

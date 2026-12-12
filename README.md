@@ -249,10 +249,11 @@ O SMA não fica neste repositório. O `sickbeard/sma_manager.py` cuida dele:
 - **`sickbeard/sma-patches/`**: as mudanças que fazemos no código do SMA, reaplicadas a cada instalação/atualização:
   1. `01-nvenc-constant-quality`: NVENC em qualidade constante (`-rc vbr -cq`) em vez de QP fixo;
   2. `02-ffmpeg-path-windows`: `ffmpeg = ffmpeg` encontra o `ffmpeg.exe` pelo PATH no Windows e aceita caminhos com `\`;
-  3. `03-copy-external-text-subtitle`: legenda externa `.srt` é copiada em vez de reconvertida.
+  3. `03-copy-external-text-subtitle`: legenda externa `.srt` é copiada em vez de reconvertida;
+  4. `04-ietf-subtitle-language`: legenda externa com sufixo `pt-br`/`pt_BR`/`en-us` é reconhecida pelo idioma (o SMA só entendia `pt`/`por`).
 - **`sickbeard/sma-overlay/config/custom.py`**: o hook que o SMA carrega (seleção de legendas/áudio em português).
 
-**Pelo painel:** a cada 6 h o app consulta o SMA oficial. Havendo novidades, aparece uma faixa no topo com a lista de mudanças e o botão **Atualizar agora**. A atualização só começa sem conversão em andamento e bloqueia novas conversões até terminar. Ela baixa a versão nova, reaplica os patches e o `custom.py`, instala dependências novas e roda o teste. **Se qualquer passo falhar, volta sozinha para a versão anterior** e mostra o motivo (ex.: "o patch 03 não encaixa nesta versão").
+**Pelo painel:** a cada 6 h o app consulta o SMA oficial. Havendo novidades, aparece uma faixa no topo com a lista de mudanças e o botão **Atualizar agora**. A atualização só começa sem conversão em andamento e bloqueia novas conversões até terminar. Ela baixa a versão nova, reaplica os patches e o `custom.py`, instala dependências novas e roda o teste (importação, plano de uma amostra com legenda `.pt-br.srt` no perfil completo e num perfil que copia legendas). **Se qualquer passo falhar, volta sozinha para a versão anterior** e mostra o motivo (ex.: "o patch 03 não encaixa nesta versão").
 
 **Pela linha de comando:**
 
