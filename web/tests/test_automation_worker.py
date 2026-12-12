@@ -794,6 +794,51 @@ class AcervoItemTests(_QueueCase):
         self.assertEqual([p for p, _, _ in self.fake.batches[-1]], [self.q.get(i)["local_path"] for i in ids[1:]])
         self.assertIsNone(self.q.get(ids[1]).get("resume_after"))
 
+    def test_pause_stops_running_batch_after_current_episode(self):
+        ids = []
+        for e in range(1, 4):
+            iid, _ = self.add(f"Show.S01E0{e}-NTb.mkv", episode=e, created=NOON - 9000)
+            ids.append(iid)
+        self.worker.tick(NOON)
+        self.assertEqual(len(self.fake.batches[0]), 3)
+        self.fake.running = "job1"
+        self.fake.jobs["job1"] = {"running": True, "series_events": []}
+        stops = []
+        self.worker.deps.request_stop = lambda job_id: stops.append(job_id) or True
+        self.fake.config["paused"] = True
+        self.worker.tick(NOON + 30)
+        self.assertEqual(stops, ["job1"])
+        self.worker.tick(NOON + 60)
+        self.assertEqual(stops, ["job1"])  # asked once
+        # runner finished E01 and stopped
+        self.fake.running = None
+        self.fake.jobs["job1"] = {"running": False, "exit_code": 0, "series_events": [
+            {"source": self.q.get(ids[0])["local_path"], "status": "success", "output": "/out/E01-FeliX.mkv"}]}
+        self.worker.tick(NOON + 90)
+        self.assertEqual(self.q.get(ids[0])["status"], "converted")
+        for iid in ids[1:]:
+            item = self.q.get(iid)
+            self.assertEqual(item["status"], "pending")
+            self.assertEqual(int(item.get("attempts") or 0), 0)
+            self.assertIn("pausa", item["note"])
+            self.assertFalse(item.get("resume_after"))
+        self.worker.tick(NOON + 120)  # still paused: swaps E01, starts nothing
+        self.assertEqual(len(self.fake.batches), 1)
+        self.fake.config["paused"] = False
+        self.worker.tick(NOON + 150)
+        self.assertEqual([p for p, _, _ in self.fake.batches[-1]], [self.q.get(i)["local_path"] for i in ids[1:]])
+
+    def test_pause_does_not_stop_single_file_job(self):
+        iid, _ = self.add("Show.S01E01-NTb.mkv", episode=1)
+        self.worker.tick(NOON)
+        self.fake.running = "job1"
+        self.fake.jobs["job1"] = {"running": True, "series_events": []}
+        stops = []
+        self.worker.deps.request_stop = lambda job_id: stops.append(job_id) or True
+        self.fake.config["paused"] = True
+        self.worker.tick(NOON + 30)
+        self.assertEqual(stops, [])
+
     def test_no_stop_without_pending_automation_item(self):
         self._running_acervo_batch()
         self.worker.tick(NOON + 30)

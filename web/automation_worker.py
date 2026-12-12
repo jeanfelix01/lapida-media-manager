@@ -333,6 +333,7 @@ class AutoWorker:
             return
         self._unmonitor_one(now)
         if cfg.get("paused"):
+            self._pause_batches()
             return
         # Outside the window only items marked "ignore window" (from the Acervo) may start.
         only_ignore_window = not in_window(datetime.fromtimestamp(now), cfg.get("window_start", ""),
@@ -341,6 +342,26 @@ class AutoWorker:
             self._yield_acervo_batch(not only_ignore_window, now)
             return
         self._start_next(now, cfg, only_ignore_window)
+
+    def _pause_batches(self) -> None:
+        """Automation paused: a running batch stops after the episode being converted (upload
+        included); the episodes not started go back to pending and the batch continues when the
+        pause is lifted."""
+        if not self.deps.request_stop:
+            return
+        by_job: dict[str, list[dict]] = {}
+        for item in self.queue.by_status("converting"):
+            by_job.setdefault(item.get("job_id") or "", []).append(item)
+        for job_id, items in by_job.items():
+            if not job_id or len(items) < 2 or all(i.get("stop_requested") for i in items):
+                continue
+            if not self.deps.request_stop(job_id):
+                continue
+            for item in items:
+                self.queue.update(item["id"], stop_requested="lote parado pela pausa da automação; continua ao retomar",
+                                  yield_to=None)
+            self.deps.log(f"[auto] Automacao pausada: lote (job {job_id}) para depois do episodio atual; "
+                          f"os nao iniciados voltam para a fila")
 
     def _yield_acervo_batch(self, auto_can_start: bool, now: float | None = None) -> None:
         """Stop a running batch after the episode being converted (the runner gets a stop file); the episodes
