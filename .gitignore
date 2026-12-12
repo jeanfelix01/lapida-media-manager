@@ -1,0 +1,44 @@
+# ── Segredos e configuração desta máquina ──────────────────────────
+secrets.ini
+sickbeard/config.ini
+*.bak
+*.tmp
+.env
+.env.*
+
+# ── Notas privadas (repositório git próprio, privado) ─────────────
+/private/
+CLAUDE.local.md
+
+# ── SMA: baixado pelo sickbeard/sma_manager.py (não é deste repositório)
+/sickbeard/sickbeard_mp4_automator/
+/sickbeard/sickbeard_mp4_automator.antigo-*/
+
+# ── Estado e logs gerados em execução ──────────────────────────────
+web/data/
+web/logs/
+web/jobs.json
+web/series.json
+web/auto_queue.json
+web/library_state.json
+web/ffprobe_cache.json
+web/*.json.migrado-*
+web/_backup_*/
+sickbeard/logs/
+*.log
+
+# ── Python ─────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.tmpvenv/
+.pytest_cache/
+
+# ── Sistema / editores ─────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp

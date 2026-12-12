@@ -1,0 +1,88 @@
+{
+  "series": {
+    "sample": {
+      "name": "sample",
+      "tvdb_id": null,
+      "original_bytes": 0,
+      "encoded_bytes": 0,
+      "episodes": {},
+      "failures": {
+        "S00E00": {
+          "source": "/private/tmp/mm_test/sample.mp4",
+          "error": "Conversão (exit=1)",
+          "failed_at": 1789176538.5651069
+        }
+      },
+      "last_encoded_at": 1789176538.5651069,
+      "total_episodes": 1
+    },
+    "with-audio": {
+      "name": "with audio",
+      "tvdb_id": null,
+      "original_bytes": 25004,
+      "encoded_bytes": 329404,
+      "episodes": {
+        "S00E00": {
+          "original_bytes": 25004,
+          "encoded_bytes": 329404,
+          "source": "/private/tmp/mm_test/with_audio.mp4",
+          "output": "/private/tmp/mm_test/with.audio.S00E00.Episode.240p.WEB-DL.AAC1.0.H.264-FeliX.mkv",
+          "encoded_at": 1789177376.852853
+        }
+      },
+      "failures": {},
+      "last_encoded_at": 1789177376.852853,
+      "total_episodes": 1
+    },
+    "dummy": {
+      "name": "dummy",
+      "tvdb_id": "12345",
+      "original_bytes": 0,
+      "encoded_bytes": 0,
+      "episodes": {},
+      "failures": {
+        "S00E00": {
+          "source": "/private/tmp/mm_test/dummy.mkv",
+          "error": "Conversão (exit=1)",
+          "failed_at": 1789177629.0484622
+        }
+      },
+      "last_encoded_at": 1789177629.0484622,
+      "total_episodes": 1
+    },
+    "attack-on-titan": {
+      "name": "Attack on Titan",
+      "tvdb_id": "267440",
+      "original_bytes": 0,
+      "encoded_bytes": 0,
+      "episodes": {},
+      "failures": {
+        "S01E01": {
+          "source": "/private/tmp/mm_test/A/Attack on Titan/Season 01/Attack.on.Titan.S01E01.mkv",
+          "error": "Conversão (exit=0)",
+          "failed_at": 1790603609.1218188
+        }
+      },
+      "last_encoded_at": 1790603609.1218188,
+      "total_episodes": 1
+    },
+    "breaking-bad": {
+      "name": "Breaking Bad",
+      "tvdb_id": "81189",
+      "original_bytes": 70350,
+      "encoded_bytes": 503711,
+      "episodes": {
+        "S01E01": {
+          "original_bytes": 70350,
+          "encoded_bytes": 503711,
+          "source": "/private/tmp/mm_test/B/Breaking Bad/Breaking.Bad.S01E01.mkv",
+          "output": "/private/tmp/mm_test/B/Breaking Bad/Breaking.Bad.S01E01.Pilot.240p.WEB-DL.AAC1.0.H.264-FeliX.mkv",
+          "encoded_at": 1790603655.506667
+        }
+      },
+      "failures": {},
+      "last_encoded_at": 1790603655.506667,
+      "total_episodes": 1
+    }
+  }
+}

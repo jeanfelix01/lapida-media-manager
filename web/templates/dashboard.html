@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lapida</title>
+<style>
+  /* Visual derivado do dashboard do APP-CONVERTER (paleta, cartões, KPIs, etapas). */
+  :root {
+    --fundo:#0c1018; --painel:#141b27; --painel-2:#1b2534; --campo:#0f1621;
+    --borda:#2a3547; --borda-suave:#222d3e; --texto:#edf2fc; --muted:#a4b2c8;
+    --destaque:#8cbbff; --verde:#70dfb9; --vermelho:#ff93a4; --amarelo:#f5d27a;
+    --raio:5px;
+  }
+  * { box-sizing:border-box; }
+  html { color-scheme:dark; }
+  body { font-family:Inter,"Segoe UI",Arial,sans-serif; background:var(--fundo); color:var(--texto); margin:0; min-height:100vh; font-size:14px; }
+  .container { padding:16px 20px 26px; display:flex; flex-direction:column; gap:10px; }
+  .cabecalho { display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap; }
+  h1 { font-size:22px; margin:0 0 4px; font-weight:620; }
+  .subtitulo { color:var(--muted); font-size:13px; margin:0; }
+  .instancia { color:var(--destaque); }
+  .estado { display:inline-block; margin-left:8px; padding:2px 8px; border-radius:10px; font-size:12px; background:var(--painel-2); border:1px solid var(--borda); }
+  .estado.ativo { color:var(--verde); border-color:#2f6b58; }
+  .estado.pausado, .estado.fora { color:var(--amarelo); border-color:#6b5a2f; }
+  .estado.desligado { color:var(--muted); }
+  .abas { display:flex; gap:2px; padding:3px; background:#101621; border:1px solid var(--borda); border-radius:5px; flex-wrap:wrap; }
+  .aba { min-height:34px; padding:7px 16px; border:0; border-radius:4px; background:transparent; color:var(--muted); font-size:14px; cursor:pointer; }
+  .aba:hover { color:#fff; background:#27354a; }
+  .aba.ativa { background:#263b5b; color:#cce2ff; box-shadow:inset 0 -2px var(--destaque); }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:9px; }
+  .kpi { min-height:88px; padding:13px 15px; background:linear-gradient(180deg,#1b2534,#101621); border:1px solid var(--borda); border-radius:var(--raio); box-shadow:0 1px 4px #0006; }
+  .kpi:first-child { border-left:2px solid var(--destaque); }
+  .kpi-rotulo { color:var(--muted); font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.1em; }
+  .kpi-valor { margin-top:8px; font-size:22px; font-weight:620; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .kpi-detalhe { margin-top:4px; color:var(--muted); font-size:11px; }
+  .bloco { padding:16px; background:var(--painel); border:1px solid var(--borda); border-radius:var(--raio); box-shadow:0 1px 4px #0005; min-width:0; }
+  .bloco-topo { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:12px; flex-wrap:wrap; }
+  .titulo { margin:0 0 3px; font-size:16px; font-weight:620; }
+  .descricao { color:var(--muted); font-size:13px; margin:0; }
+  .conteudo-aba { display:none; }
+  .conteudo-aba.ativa { display:grid; gap:10px; }
+  .etapas-pipeline { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:10px 0; }
+  .etapa { padding:10px 12px; background:var(--campo); border:1px solid var(--borda-suave); border-radius:var(--raio); color:var(--muted); }
+  .etapa .nome { font-weight:620; font-size:13px; }
+  .etapa .info { font-size:11px; margin-top:4px; min-height:14px; }
+  .etapa.feita { color:var(--verde); border-color:#2f6b58; }
+  .etapa.atual { color:#cce2ff; border-color:var(--destaque); box-shadow:inset 0 -2px var(--destaque); }
+  .arquivo-atual { font-size:13px; overflow-wrap:anywhere; }
+  .barra { height:8px; background:var(--campo); border:1px solid var(--borda-suave); border-radius:4px; overflow:hidden; margin:8px 0; }
+  .barra > div { height:100%; width:0; background:var(--destaque); }
+  .log { height:260px; overflow:auto; background:#0a0e15; border:1px solid var(--borda-suave); border-radius:var(--raio); padding:8px 10px; font:12px/1.45 Consolas,Menlo,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .log .erro { color:var(--vermelho); }
+  .log .evento { color:var(--verde); }
+  button { padding:8px 14px; background:var(--painel-2); color:var(--texto); border:1px solid var(--borda); border-radius:6px; cursor:pointer; font-weight:600; font-size:13px; }
+  button:hover { border-color:var(--destaque); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.primario { background:var(--destaque); color:#10203a; border-color:var(--destaque); }
+  button.perigo { color:var(--vermelho); }
+  button.pequeno { padding:4px 9px; font-size:12px; }
+  input, select { background:var(--campo); color:var(--texto); border:1px solid var(--borda); border-radius:5px; padding:7px 9px; font-size:13px; }
+  input[type=checkbox] { width:17px; height:17px; accent-color:var(--destaque); vertical-align:middle; }
+  label { color:#d7dae0; font-size:13px; }
+  .controles { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:11px 12px; background:var(--campo); border:1px solid var(--borda-suave); border-radius:4px; }
+  .campo { display:flex; flex-direction:column; gap:4px; }
+  .grade { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--muted); font-weight:600; font-size:12px; padding:7px 8px; border-bottom:1px solid var(--borda); white-space:nowrap; }
+  th.ordenavel { cursor:pointer; }
+  td { padding:7px 8px; border-bottom:1px solid var(--borda-suave); vertical-align:top; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  .tabela { overflow:auto; max-height:560px; }
+  td.parte { font-size:12px; line-height:1.35; min-width:120px; }
+  td.parte .acao-faz { color:var(--amarelo); } td.parte .acao-copia { color:var(--muted); }
+  .selo { display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; background:var(--painel-2); border:1px solid var(--borda); white-space:nowrap; }
+  th[data-ordenar] { cursor:pointer; user-select:none; white-space:nowrap; }
+  th[data-ordenar]:hover, th.ordenado { color:var(--texto); }
+  th[data-ordenar]::after { content:attr(data-seta); margin-left:4px; font-size:10px; }
+  .selo.pending { color:var(--destaque); } .selo.converting { color:var(--amarelo); } .selo.converted { color:var(--amarelo); }
+  .selo.done { color:var(--verde); } .selo.failed { color:var(--vermelho); } .selo.skipped { color:var(--muted); }
+  .muted { color:var(--muted); }
+  .tempo-total { color:var(--texto); font-weight:600; }
+  .kpi-ferramentas { margin-top:6px; }
+  .kpi-ferramentas .selo { font-size:10px; padding:0 6px; }
+  .kpi-ferramentas .par { white-space:nowrap; margin-right:6px; }
+  .selo.origem-sonarr { color:#7cc4ff; border-color:#2f5d85; }
+  .selo.origem-radarr { color:#ffcf6b; border-color:#7a6230; }
+  .selo.categoria-auto { color:var(--verde); border-color:#2f6b45; }
+  .selo.categoria-acervo { color:#c9a7ff; border-color:#5b4585; }
+  .modal-fundo { position:fixed; inset:0; background:#000a; display:flex; align-items:center; justify-content:center; z-index:50; padding:12px; }
+  .modal { background:var(--painel); border:1px solid var(--borda); border-radius:var(--raio); width:min(1000px,100%); max-height:90vh; display:flex; flex-direction:column; padding:14px; gap:8px; }
+  .modal .log { height:auto; flex:1; min-height:200px; max-height:65vh; }
+  .log .destaque { background:#2b3b52; }
+  .erro-texto { color:var(--vermelho); }
+  .ok-texto { color:var(--verde); }
+  .aviso { padding:10px 12px; border-radius:4px; background:#2a2414; border:1px solid #6b5a2f; color:var(--amarelo); font-size:13px; }
+  .mensagem { font-size:13px; min-height:18px; }
+  .em-breve { color:var(--muted); padding:30px; text-align:center; }
+  .sub-abas { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .sub-abas button.ativa { border-color:var(--destaque); color:#cce2ff; }
+  .painel-config { display:none; gap:10px; }
+  .painel-config.ativo { display:grid; }
+  .campo-config { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .campo-config .linha { display:flex; gap:6px; align-items:center; }
+  .campo-config .linha input:not([type=checkbox]), .campo-config .linha select { flex:1; min-width:0; }
+  .dica { color:var(--muted); font-size:11px; }
+  .salvo { font-size:11px; min-width:60px; }
+  .salvo.ok { color:var(--verde); } .salvo.err { color:var(--vermelho); } .salvo.busy { color:var(--muted); }
+  details.secao-perfil { border:1px solid var(--borda-suave); border-radius:4px; padding:8px 10px; background:var(--campo); }
+  details.secao-perfil summary { cursor:pointer; font-weight:600; }
+  .temporadas { display:flex; flex-wrap:wrap; gap:4px; }
+  .temporadas label { font-size:11px; padding:1px 6px; border:1px solid var(--borda-suave); border-radius:9px; display:inline-flex; gap:3px; align-items:center; }
+  .linha-filtros { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; }
+  .lista-arquivos { max-height:220px; overflow:auto; font-size:12px; background:var(--campo); border:1px solid var(--borda-suave); border-radius:4px; padding:8px 10px; }
+  .linha-acoes { display:flex; gap:6px; flex-wrap:wrap; }
+  .aviso-sma { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin:0 0 14px; padding:10px 14px; background:#2a2414; border:1px solid #6b5a2f; border-radius:var(--raio); color:var(--amarelo); }
+  .aviso-sma.ok { background:#12261f; border-color:#2f6b55; color:var(--verde); }
+  .aviso-sma.erro { background:#2a1519; border-color:#6b2f3a; color:var(--vermelho); }
+  .aviso-sma .detalhe-sma { flex-basis:100%; color:var(--texto); }
+  .aviso-sma ul { margin:6px 0 0; padding-left:18px; font-size:13px; }
+  .aviso-sma .log { height:160px; margin-top:8px; }
+  @media (max-width:800px) {
+    .container { padding:10px; }
+    .bloco { padding:12px; }
+    /* stages: one compact row instead of five big cards */
+    .etapas-pipeline { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
+    .etapa { padding:6px 2px; text-align:center; }
+    .etapa .nome { font-size:10px; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .etapa .info { font-size:9px; overflow-wrap:anywhere; }
+    /* tables scroll sideways instead of squeezing a title into one word per line */
+    .tabela table { min-width:640px; }
+    .aba { padding:7px 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header class="cabecalho">
+    <div>
+      <h1><em>Lapida</em> <span class="instancia" id="instancia"></span></h1>
+      <p class="subtitulo">SMA + QSV · <span id="worker-texto">carregando…</span><span class="estado" id="worker-estado">–</span></p>
+    </div>
+    <nav class="abas" aria-label="Abas">
+      <button class="aba ativa" data-aba="automacao">Automação</button>
+      <button class="aba" data-aba="acervo">Acervo</button>
+      <button class="aba" data-aba="manual">Manual</button>
+      <button class="aba" data-aba="historico">Histórico</button>
+      <button class="aba" data-aba="config">Configurações</button>
+    </nav>
+  </header>
+
+  <section class="aviso-sma" id="aviso-sma" aria-live="polite" hidden>
+    <div><strong>SMA</strong> · <span id="sma-texto"></span></div>
+    <div class="linha-acoes">
+      <button class="pequeno" id="sma-ver">Ver mudanças</button>
+      <button class="pequeno" id="sma-atualizar">Atualizar agora</button>
+      <button class="pequeno" id="sma-fechar" title="Esconder até a próxima novidade">✕</button>
+    </div>
+    <div class="detalhe-sma" id="sma-detalhe" hidden>
+      <ul id="sma-commits"></ul>
+      <div class="log" id="sma-log" hidden></div>
+    </div>
+  </section>
+
+  <section class="kpis" aria-label="Indicadores">
+    <div class="kpi"><div class="kpi-rotulo">Economizado</div><div class="kpi-valor" id="kpi-economia">–</div><div class="kpi-detalhe" id="kpi-economia-30">–</div><div class="kpi-detalhe kpi-ferramentas" id="kpi-economia-ferramentas"></div></div>
+    <div class="kpi"><div class="kpi-rotulo">Convertidos</div><div class="kpi-valor" id="kpi-convertidos">–</div><div class="kpi-detalhe" id="kpi-convertidos-30">–</div><div class="kpi-detalhe kpi-ferramentas" id="kpi-convertidos-ferramentas"></div></div>
+    <div class="kpi"><div class="kpi-rotulo">Falhas (30 dias)</div><div class="kpi-valor" id="kpi-falhas">–</div><div class="kpi-detalhe">conversões que falharam</div></div>
+    <div class="kpi"><div class="kpi-rotulo">Na fila</div><div class="kpi-valor" id="kpi-fila">–</div><div class="kpi-detalhe">pendentes, convertendo ou aguardando troca</div></div>
+  </section>
+
+  <section class="bloco" aria-label="Acompanhamento">
+    <div class="bloco-topo">
+      <div><h2 class="titulo">Acompanhamento da execução</h2><p class="descricao" id="job-resumo">Nenhuma conversão em andamento.</p></div>
+      <div class="linha-acoes"><button id="btn-parar" class="perigo" disabled>Parar</button><button id="btn-log" class="pequeno">Mostrar log</button></div>
+    </div>
+    <div class="arquivo-atual"><span class="selo" id="modo-atual" title="O que está sendo processado; o resto é copiado" hidden></span> <span id="arquivo-atual"></span></div>
+    <div class="barra"><div id="barra-progresso"></div></div>
+    <div class="muted" id="progresso-texto"></div>
+    <section class="etapas-pipeline" id="etapas-pipeline" aria-label="Etapas">
+      <div class="etapa" data-etapa="download"><div class="nome">Download</div><div class="info"></div></div>
+      <div class="etapa" data-etapa="convert"><div class="nome">Conversão</div><div class="info"></div></div>
+      <div class="etapa" data-etapa="validate"><div class="nome">Validação</div><div class="info"></div></div>
+      <div class="etapa" data-etapa="upload"><div class="nome">Envio</div><div class="info"></div></div>
+      <div class="etapa" data-etapa="swap"><div class="nome">Troca</div><div class="info"></div></div>
+    </section>
+    <div class="log" id="log" hidden></div>
+  </section>
+
+  <!-- ── Automação ─────────────────────────────────────────────── -->
+  <section id="conteudo-automacao" class="conteudo-aba ativa">
+    <div class="bloco">
+      <div class="bloco-topo">
+        <div><h2 class="titulo">Automação</h2><p class="descricao">Novidades do Sonarr/Radarr e itens enviados pelo Acervo entram nesta fila. A automação sempre passa na frente: o Acervo só inicia quando não há item da automação pendente.</p></div>
+      </div>
+      <div class="controles">
+        <label><input type="checkbox" id="auto-enabled"> Ligada</label>
+        <label><input type="checkbox" id="auto-paused"> Pausada</label>
+        <label>Janela <input type="time" id="auto-window-start"> até <input type="time" id="auto-window-end"></label>
+        <button id="btn-auto-salvar" class="primario">Salvar</button>
+        <span class="mensagem" id="auto-msg"></span>
+      </div>
+    </div>
+    <div class="bloco">
+      <div class="bloco-topo">
+        <div><h2 class="titulo">Fila</h2><p class="descricao" id="fila-contagem"></p></div>
+        <div class="controles">
+          <label>Status <select id="fila-status">
+            <option value="">ativos</option><option value="all">todos</option>
+            <option value="pending">pendente</option><option value="converting">convertendo</option>
+            <option value="converted">aguardando troca</option><option value="done">concluído</option>
+            <option value="failed">falhou</option><option value="skipped">pulado</option>
+          </select></label>
+          <label>Categoria <select id="fila-categoria"><option value="">todas</option><option value="auto">Automação</option><option value="acervo">Acervo</option></select></label>
+          <label>Origem <select id="fila-origem"><option value="">todas</option><option value="sonarr">Sonarr</option><option value="radarr">Radarr</option></select></label>
+        </div>
+      </div>
+      <div class="tabela"><table>
+        <thead id="fila-cabecalho"><tr><th data-ordenar="pos" title="Ordem em que a automação vai processar">#</th><th data-ordenar="item">Item</th><th data-ordenar="status">Status</th><th data-ordenar="modo">Modo</th><th data-ordenar="categoria" title="Automação sempre passa na frente; Acervo só inicia sem item da automação pendente">Categoria</th><th data-ordenar="origem">Origem</th><th data-ordenar="obs">Observação</th><th data-ordenar="quando">Atualizado</th><th></th></tr></thead>
+        <tbody id="fila-corpo"></tbody>
+      </table></div>
+    </div>
+    <div class="bloco">
+      <h2 class="titulo">Registro da automação</h2>
+      <div class="log" id="auto-log" style="height:180px"></div>
+    </div>
+  </section>
+
+  <!-- ── Acervo ────────────────────────────────────────────────── -->
+  <section id="conteudo-acervo" class="conteudo-aba">
+    <div class="bloco">
+      <div class="bloco-topo"><div><h2 class="titulo">Acervo</h2>
+        <p class="descricao">Procure no Sonarr/Radarr o que ainda ocupa espaço, analise com o QSV e envie para a fila da automação.</p></div>
+        <div class="linha-acoes"><select id="ac-buscas" title="Buscas salvas"><option value="">Buscas salvas…</option></select>
+          <button class="pequeno" id="ac-btn-abrir">Abrir</button><button class="pequeno" id="ac-btn-salvar-busca">Salvar busca</button>
+          <button class="pequeno perigo" id="ac-btn-apagar-busca">Apagar</button></div></div>
+      <div class="linha-filtros">
+        <div class="campo"><label for="ac-titulo">Série ou filme</label><input id="ac-titulo" type="search" placeholder="nome (ignora a faixa de GB)"></div>
+        <div class="campo"><label for="ac-catalogo">Catálogo</label><select id="ac-catalogo"><option value="sonarr">Séries (Sonarr)</option><option value="radarr">Filmes (Radarr)</option></select></div>
+        <div class="campo"><label for="ac-raiz">Pasta raiz</label><select id="ac-raiz"><option value="">Todas</option></select></div>
+        <div class="campo"><label for="ac-min">GB mínimo</label><input id="ac-min" type="number" min="0" step="0.5" value="10"></div>
+        <div class="campo"><label for="ac-max">GB máximo (0 = sem limite)</label><input id="ac-max" type="number" min="0" step="0.5" value="0"></div>
+        <div class="campo"><label for="ac-cf">Custom format</label><input id="ac-cf" placeholder="ex.: x265"></div>
+        <div class="campo"><label for="ac-leg">Com legenda em</label><select id="ac-leg"><option value="">qualquer</option><option value="por">português</option><option value="eng">inglês</option><option value="jpn">japonês</option><option value="spa">espanhol</option></select></div>
+      </div>
+      <div class="controles" style="margin-top:10px">
+        <label><input type="checkbox" id="ac-esconder" checked> Esconder já otimizados (sua tag e grupos ignorados)</label>
+        <button class="primario" id="ac-btn-buscar">Buscar</button>
+        <span class="mensagem" id="ac-msg"></span>
+      </div>
+      <div id="ac-erros" class="aviso" hidden style="margin-top:10px"></div>
+    </div>
+
+    <div class="bloco" id="ac-resultados-bloco" hidden>
+      <div class="bloco-topo"><div><h2 class="titulo">Resultados</h2><p class="descricao" id="ac-resumo"></p></div>
+        <div class="linha-acoes"><label><input type="checkbox" id="ac-todos"> marcar todos</label>
+          <button class="primario" id="ac-btn-analisar">Analisar selecionados</button></div></div>
+      <div class="tabela"><table>
+        <thead><tr><th></th>
+          <th class="ordenavel" data-ordem="title">Título</th><th class="ordenavel num" data-ordem="year">Ano</th>
+          <th class="ordenavel num" data-ordem="files">Arquivos</th><th class="ordenavel num" data-ordem="size">Tamanho</th>
+          <th class="ordenavel num" data-ordem="gb_per_file">GB/arquivo</th><th>Temporadas</th></tr></thead>
+        <tbody id="ac-corpo"></tbody></table></div>
+    </div>
+
+    <div class="bloco" id="ac-analise-bloco" hidden>
+      <div class="bloco-topo"><div><h2 class="titulo">Análise</h2><p class="descricao" id="ac-analise-resumo"></p></div>
+        <div class="linha-acoes"><button id="ac-btn-cancelar">Cancelar análise</button></div></div>
+      <div class="barra"><div id="ac-barra" style="width:0%"></div></div>
+      <div class="tabela"><table>
+        <thead><tr><th><input type="checkbox" id="ac-an-todos" checked></th><th>Título</th><th>Arquivo</th><th class="num">Tamanho</th><th>Via</th><th>Vídeo</th><th>Áudio</th><th>Legendas</th><th>Modo</th><th>Observação</th></tr></thead>
+        <tbody id="ac-an-corpo"></tbody></table></div>
+      <div class="controles" style="margin-top:10px">
+        <label><input type="checkbox" id="ac-ignorar-janela"> Ignorar janela de horário (converter assim que possível)</label>
+        <button class="primario" id="ac-btn-enviar">Enviar para fila</button>
+        <span class="mensagem" id="ac-enviar-msg"></span>
+      </div>
+      <div class="aviso" id="ac-aviso-automacao" hidden style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <!-- ── Manual ────────────────────────────────────────────────── -->
+  <section id="conteudo-manual" class="conteudo-aba">
+    <div class="bloco">
+      <div class="bloco-topo"><div><h2 class="titulo">Execução manual</h2><p class="descricao">Converte uma pasta inteira. O acompanhamento aparece no topo.</p></div></div>
+      <div class="grade">
+        <div class="campo"><label for="m-origin">Pasta de origem</label><input id="m-origin" placeholder="Y:\NetFelix\...\Série (Ano)"></div>
+        <div class="campo"><label for="m-work">Pasta de trabalho local</label><input id="m-work" placeholder="C:\...\encodar"></div>
+        <div class="campo"><label for="m-mode">Modo</label><select id="m-mode">
+          <option value="full">full</option><option value="video">video</option><option value="audio">audio</option><option value="legendas">legendas</option><option value="video+legendas">video+legendas</option><option value="audio+legendas">audio+legendas</option><option value="video+audio">video+audio</option></select></div>
+        <div class="campo"><label for="m-platform">Plataforma</label><select id="m-platform">
+          <option>auto</option><option>macos</option><option>nvidia</option><option>rtx3070</option><option>qsv</option>
+          <option>qsv-fast</option><option>qsv-quality</option><option>amd</option><option>bc250</option><option>cpu</option></select></div>
+      </div>
+      <div class="grade" style="margin-top:10px">
+        <div class="campo"><label for="m-series">Nome da série (inferido da pasta)</label><input id="m-series" placeholder="Ex.: Oz"><span class="dica" id="m-year"></span></div>
+        <div class="campo"><label for="m-tvdb">TVDB ID confirmado</label><div class="linha-acoes"><input id="m-tvdb" placeholder="ID ou buscar" style="flex:1"><button id="m-btn-tvdb">Buscar TVDB</button></div></div>
+        <div class="campo" id="m-tvdb-grupo" hidden><label for="m-tvdb-lista">Confirme a série correta</label><select id="m-tvdb-lista"></select></div>
+        <div class="campo"><label for="m-skip">Tag dos convertidos</label><input id="m-skip" value="" placeholder="vazio = sem tag"></div>
+      </div>
+      <div class="controles" style="margin-top:10px">
+        <label><input type="checkbox" id="m-delete"> Apagar original após conversão</label>
+        <label><input type="checkbox" id="m-recursive"> Processar subpastas</label>
+        <button id="m-btn-salvar">Salvar config</button>
+        <button id="m-btn-executar" class="primario">Executar</button>
+        <button id="m-btn-listar">Listar arquivos</button>
+        <span class="mensagem" id="m-msg"></span>
+      </div>
+      <div class="lista-arquivos" id="m-arquivos" hidden style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <!-- ── Histórico ─────────────────────────────────────────────── -->
+  <section id="conteudo-historico" class="conteudo-aba">
+    <div class="bloco">
+      <div class="bloco-topo"><div><h2 class="titulo">Tempo por modo</h2><p class="descricao">Conversões bem-sucedidas dos últimos 30 dias.</p></div></div>
+      <div class="tabela"><table>
+        <thead><tr><th>Modo</th><th class="num">Arquivos</th><th class="num">Conversão média</th><th class="num">Total médio (baixar → enviar)</th><th class="num">Economia</th></tr></thead>
+        <tbody id="hist-modos"></tbody></table></div>
+    </div>
+    <div class="bloco">
+      <div class="bloco-topo"><div><h2 class="titulo">Histórico</h2><p class="descricao" id="hist-resumo"></p></div>
+        <div class="linha-acoes">
+          <select id="hist-tipo"><option value="">Séries e filmes</option><option value="episode">Séries</option><option value="movie">Filmes</option></select>
+          <select id="hist-status"><option value="">Todos</option><option value="success">Sucesso</option><option value="failed">Falha</option></select>
+          <input id="hist-busca" placeholder="Buscar título ou arquivo" style="width:220px">
+        </div></div>
+      <div class="tabela"><table>
+        <thead><tr><th>Data</th><th>Título</th><th>Modo</th><th class="num">Original → final</th><th class="num">Economia</th><th>Tempos</th><th>Validação</th><th></th></tr></thead>
+        <tbody id="hist-corpo"></tbody></table></div>
+      <div class="linha-acoes" style="margin-top:10px;justify-content:flex-end">
+        <button class="pequeno" id="hist-anterior">‹ Anterior</button><span class="muted" id="hist-pagina"></span><button class="pequeno" id="hist-proxima">Próxima ›</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Configurações ─────────────────────────────────────────── -->
+  <section id="conteudo-config" class="conteudo-aba">
+    <div class="bloco">
+      <div class="sub-abas" id="config-abas">
+        <button class="ativa" data-painel="cfg-mm">Lapida</button>
+        <button data-painel="cfg-auto">Automação</button>
+        <button data-painel="cfg-integracoes">Integrações</button>
+        <button data-painel="cfg-perfis">Perfis do conversor</button>
+        <button data-painel="cfg-notif">Notificações e instância</button>
+      </div>
+      <p class="dica" style="margin:0 0 10px">Cada campo é salvo ao alterar. Tokens, chaves e senhas nunca são exibidos: digite um novo valor para trocar.</p>
+      <div class="painel-config ativo" id="cfg-mm"><div class="grade" id="group-media_manager"></div></div>
+      <div class="painel-config" id="cfg-auto">
+        <div class="grade" id="group-automation"></div>
+        <div class="bloco" style="background:var(--campo)">
+          <h3 class="titulo">Webhook do Sonarr (opcional)</h3>
+          <p class="descricao">Com a automação ligada, o histórico do Sonarr já é consultado sozinho. O webhook só deixa a reação imediata. No Sonarr: Settings → Connect → + → Webhook, marque <b>On Import</b> e <b>On Upgrade</b>, método <b>POST</b>, e preencha URL, Username e Password abaixo.</p>
+          <div class="grade" style="margin-top:8px">
+            <div class="campo-config"><label>URL</label><div class="linha"><input id="wh-url" readonly><button class="pequeno" data-copiar="wh-url">copiar</button></div></div>
+            <div class="campo-config"><label>Username</label><div class="linha"><input id="wh-user" readonly></div></div>
+            <div class="campo-config"><label>Password (token)</label><div class="linha"><input id="wh-token" type="password" readonly><button class="pequeno" id="btn-wh-novo">gerar novo</button></div>
+              <span class="dica" id="wh-dica">O token só aparece inteiro logo após gerar um novo.</span></div>
+          </div>
+          <h3 class="titulo" style="margin-top:12px">Webhook do Radarr (opcional)</h3>
+          <p class="descricao">Mesmo Username/Password do Sonarr. Radarr → Settings → Connect → + → Webhook, <b>On Import</b> e <b>On Upgrade</b>, método <b>POST</b>.</p>
+          <div class="grade" style="margin-top:8px">
+            <div class="campo-config"><label>URL</label><div class="linha"><input id="wh-radarr-url" readonly><button class="pequeno" data-copiar="wh-radarr-url">copiar</button></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="painel-config" id="cfg-integracoes">
+        <div id="integracoes"></div>
+        <div class="bloco" style="background:var(--campo)"><h3 class="titulo">Mapeamento de caminhos</h3><div class="grade" id="group-paths"></div></div>
+      </div>
+      <div class="painel-config" id="cfg-perfis">
+        <div class="campo-config" style="max-width:520px"><label for="perfil-lista">Perfil</label><select id="perfil-lista"></select>
+          <span class="dica">Sonarr/Radarr/Plex/qBittorrent ficam em Integrações (chaves no secrets.ini); os perfis não guardam credenciais.</span></div>
+        <div id="perfil-corpo" style="display:grid;gap:8px"></div>
+      </div>
+      <div class="painel-config" id="cfg-notif">
+        <div class="bloco" style="background:var(--campo)"><h3 class="titulo">Instância</h3><div class="grade" id="group-instance"></div></div>
+        <div class="bloco" style="background:var(--campo)"><h3 class="titulo">Telegram</h3><div class="grade" id="group-telegram"></div>
+          <div class="linha-acoes" style="margin-top:10px"><button id="btn-telegram-teste">Testar</button><span class="mensagem" id="telegram-resultado"></span></div></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+'use strict';
+// ── utilidades ───────────────────────────────────────────────────
+const $ = (sel, raiz = document) => raiz.querySelector(sel);
+const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
+function esc(texto) {
+  return String(texto ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+}
+function gb(bytes) {
+  const n = Number(bytes || 0) / 1e9;
+  return n >= 1000 ? (n / 1000).toFixed(2) + ' TB' : n.toFixed(n >= 100 ? 0 : 1) + ' GB';
+}
+function quando(ts) {
+  if (!ts) return '–';
+  const d = new Date(Number(ts) * 1000);
+  return d.toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}) + ' ' +
+         d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+}
+function duracao(s) {
+  if (s === null || s === undefined || s === '') return '–';
+  s = Math.max(0, Math.round(Number(s)));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), seg = s % 60;
+  return h ? `${h}h${String(m).padStart(2, '0')}` : m ? `${m}m${String(seg).padStart(2, '0')}` : `${seg}s`;
+}
+function nomeArquivo(caminho) {
+  return String(caminho || '').split(/[\\/]/).pop();
+}
+// the panel may be served under a sub-path (https://host/mm/ behind a proxy): absolute paths get that prefix
+const BASE_PAINEL = location.pathname.replace(/\/[^/]*$/, '');
+function urlPainel(url) { return url.startsWith('/') ? BASE_PAINEL + url : url; }
+
+async function api(url, opcoes = {}) {
+  const init = Object.assign({cache: 'no-store'}, opcoes);
+  if (init.json !== undefined) {
+    init.method = init.method || 'POST';
+    init.headers = Object.assign({'Content-Type': 'application/json'}, init.headers || {});
+    init.body = JSON.stringify(init.json);
+    delete init.json;
+  }
+  const resp = await fetch(urlPainel(url), init);
+  let dados = null;
+  try { dados = await resp.json(); } catch (_) { dados = null; }
+  if (!resp.ok) throw new Error((dados && dados.error) || `HTTP ${resp.status}`);
+  return dados;
+}
+function mensagem(el, texto, erro = false) {
+  el.textContent = texto;
+  el.className = 'mensagem ' + (erro ? 'erro-texto' : 'ok-texto');
+}
+
+// ── abas ─────────────────────────────────────────────────────────
+const aoAbrirAba = {};
+function abrirAba(nome) {
+  $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
+  $$('.conteudo-aba').forEach(s => s.classList.toggle('ativa', s.id === 'conteudo-' + nome));
+  localStorage.setItem('mm-aba', nome);
+  if (aoAbrirAba[nome]) aoAbrirAba[nome]();
+}
+$$('.aba').forEach(b => b.addEventListener('click', () => abrirAba(b.dataset.aba)));
+
+// ── visão geral (topo e KPIs) ────────────────────────────────────
+const ESTADOS = {'ativo': 'ativo', 'pausado': 'pausado', 'fora da janela': 'fora', 'desligado': 'desligado'};
+let filaAguardandoTroca = 0;
+let estadoAutomacao = null;
+// Stage start times come from the server's clock; the phone/PC clock may differ by minutes.
+let desvioRelogio = 0;
+function agoraServidor() { return Date.now() / 1000 + desvioRelogio; }
+
+async function atualizarVisaoGeral() {
+  let dados;
+  try { dados = await api('/api/overview'); } catch (e) { $('#worker-texto').textContent = 'servidor indisponível'; return; }
+  if (dados.server_time) desvioRelogio = dados.server_time - Date.now() / 1000;
+  $('#instancia').textContent = dados.instance ? '· ' + dados.instance : '';
+  document.title = (dados.instance ? dados.instance + ' · ' : '') + 'Lapida';
+  const w = dados.worker || {};
+  $('#worker-texto').textContent = 'Automação' + (w.window ? ` (janela ${w.window})` : '');
+  const estado = $('#worker-estado');
+  estado.textContent = w.state || '–';
+  estadoAutomacao = w.state || null;
+  if (typeof avisoAutomacao === 'function') avisoAutomacao();
+  estado.className = 'estado ' + (ESTADOS[w.state] || '');
+  const k = dados.kpis || {};
+  $('#kpi-economia').textContent = gb(k.saved_bytes);
+  const ft = k.by_tool || {};
+  const porFerramenta = (campo, fmt) => ft.sonarr || ft.radarr
+    ? ['sonarr', 'radarr'].map(t => `<span class="par"><span class="selo origem-${t}">${t === 'sonarr' ? 'Sonarr' : 'Radarr'}</span> ${fmt((ft[t] || {})[campo])}</span>`).join(' ') : '';
+  $('#kpi-economia-30').textContent = gb(k.saved_bytes_30d) + ' nos últimos 30 dias';
+  $('#kpi-economia-ferramentas').innerHTML = porFerramenta('saved_bytes', gb);
+  $('#kpi-convertidos').textContent = Number(k.converted || 0).toLocaleString('pt-BR');
+  $('#kpi-convertidos-30').textContent = (k.converted_30d || 0) + ' nos últimos 30 dias';
+  $('#kpi-convertidos-ferramentas').innerHTML = porFerramenta('converted', n => Number(n || 0).toLocaleString('pt-BR'));
+  $('#kpi-falhas').textContent = k.failures_30d || 0;
+  $('#kpi-fila').textContent = k.queue || 0;
+  acompanharJob(dados.active_job || {found: false});
+}
+
+// ── acompanhamento (job atual + SSE) ─────────────────────────────
+const ORDEM_ETAPAS = ['download', 'convert', 'validate', 'upload', 'swap'];
+const job = {id: null, fonte: null, running: false, etapa: null, arquivo: null, envio: null};
+
+function desenharEtapas() {
+  // the upload runs in the background: it is the current stage only when it is the file being worked on
+  const envioDoAtual = job.envio && nomeArquivo(job.envio.source) === nomeArquivo(job.arquivo);
+  const atual = ORDEM_ETAPAS.indexOf(envioDoAtual ? 'upload' : job.etapa);
+  const desde = envioDoAtual ? job.envio.at : job.etapaDesde;
+  $$('#etapas-pipeline .etapa').forEach((el, i) => {
+    el.classList.toggle('atual', job.running && i === atual);
+    el.classList.toggle('feita', job.running ? i < atual : false);
+    $('.info', el).textContent = job.running && i === atual && desde ? 'há ' + duracao(agoraServidor() - desde) : '';
+  });
+  const envio = $('#etapas-pipeline [data-etapa="upload"]');
+  if (job.running && job.envio && !envioDoAtual) {
+    envio.classList.add('atual');
+    $('.info', envio).textContent = `${nomeArquivo(job.envio.source)} · em paralelo · há ${duracao(agoraServidor() - job.envio.at)}`;
+  }
+  const troca = $('#etapas-pipeline [data-etapa="swap"]');
+  if (!job.running && filaAguardandoTroca) {
+    troca.classList.add('atual');
+    $('.info', troca).textContent = filaAguardandoTroca + ' aguardando troca';
+  }
+}
+
+// "há Xs" of the current stage keeps counting between runner messages
+setInterval(() => { if (job.running) desenharEtapas(); }, 1000);
+
+function linhaLog(texto, classe = '') {
+  const log = $('#log');
+  const div = document.createElement('div');
+  if (classe) div.className = classe;
+  div.textContent = texto;
+  log.appendChild(div);
+  while (log.childNodes.length > 1500) log.removeChild(log.firstChild);
+  if (log.scrollHeight - log.scrollTop - log.clientHeight < 80) log.scrollTop = log.scrollHeight;
+}
+
+function mostrarProgresso(texto) {
+  const m = /(\d{1,3}(?:[.,]\d+)?)\s*%/.exec(texto || '');
+  if (m) $('#barra-progresso').style.width = Math.min(100, parseFloat(m[1].replace(',', '.'))) + '%';
+  $('#progresso-texto').textContent = texto || '';
+}
+
+function aplicarMensagem(msg) {
+  switch (msg.type) {
+    case 'log': case 'cmd': linhaLog(msg.text); break;
+    case 'error': linhaLog(msg.text, 'erro'); break;
+    case 'progress': mostrarProgresso(msg.text); break;
+    case 'stage':
+      if (msg.stage === 'upload') { job.envio = {source: msg.source, at: msg.at || agoraServidor()}; desenharEtapas(); break; }
+      job.etapa = msg.stage; job.etapaDesde = msg.at || agoraServidor(); job.arquivo = msg.source;
+      $('#arquivo-atual').textContent = nomeArquivo(msg.source);
+      if (msg.stage !== 'convert') { $('#barra-progresso').style.width = '0'; $('#progresso-texto').textContent = ''; }
+      desenharEtapas();
+      break;
+    case 'series_event': {
+      const ev = msg.data || {};
+      const ok = (ev.status || 'success') !== 'failed';
+      if (job.envio && nomeArquivo(job.envio.source) === nomeArquivo(ev.source)) { job.envio = null; desenharEtapas(); }
+      linhaLog((ok ? '✔ ' : '✖ ') + nomeArquivo(ev.source) + (ok ? '' : ' — ' + (ev.error || 'falhou')), ok ? 'evento' : 'erro');
+      break;
+    }
+    case 'done':
+      linhaLog(msg.text || 'Concluído.', 'evento');
+      break;
+  }
+}
+
+function fecharFonte() {
+  if (job.fonte) { job.fonte.close(); job.fonte = null; }
+}
+
+function abrirFonte(id) {
+  fecharFonte();
+  $('#log').innerHTML = '';
+  const fonte = new EventSource(urlPainel('/api/stream/' + encodeURIComponent(id)));
+  job.fonte = fonte;
+  fonte.onmessage = ev => {
+    try { aplicarMensagem(JSON.parse(ev.data)); } catch (_) { /* linha inválida */ }
+  };
+  // Fim do stream ou queda do servidor: fecha e deixa o polling do /api/overview reabrir se ainda rodar.
+  fonte.onerror = () => { fecharFonte(); setTimeout(atualizarVisaoGeral, 3000); };
+}
+
+function acompanharJob(ativo) {
+  const rodando = !!(ativo.found && ativo.running);
+  const modo = rodando && ativo.mode ? ativo.mode : '';
+  $('#modo-atual').textContent = modo ? 'modo: ' + modo : '';
+  $('#modo-atual').hidden = !modo;
+  if (ativo.found && ativo.stage && ativo.stage.stage && rodando && !job.fonte) {
+    job.etapa = ativo.stage.stage; job.etapaDesde = ativo.stage.at;
+    $('#arquivo-atual').textContent = nomeArquivo(ativo.stage.source || ativo.current_file);
+    job.arquivo = ativo.stage.source;
+  }
+  if (rodando && !job.fonte) job.envio = ativo.upload ? {source: ativo.upload.source, at: ativo.upload.at} : null;
+  if (!rodando) job.envio = null;
+  if (rodando && ativo.progress) mostrarProgresso(ativo.progress);
+  if (rodando && (job.id !== ativo.job_id || !job.fonte)) abrirFonte(ativo.job_id);
+  if (!rodando) fecharFonte();
+  job.id = ativo.found ? ativo.job_id : null;
+  job.running = rodando;
+  $('#btn-parar').disabled = !rodando;
+  if (ativo.found) {
+    const feitos = (ativo.successful_files || 0) + (ativo.failed_files || 0) + (ativo.skipped_files || 0);
+    $('#job-resumo').textContent = (rodando ? 'Convertendo' : 'Última execução') +
+      ` · ${feitos}/${ativo.total_files || '?'} arquivo(s)` +
+      (ativo.failed_files ? ` · ${ativo.failed_files} falha(s)` : '') +
+      (!rodando && ativo.end_time ? ' · terminou ' + quando(ativo.end_time) : '');
+    if (!rodando) $('#arquivo-atual').textContent = '';
+  } else {
+    $('#job-resumo').textContent = 'Nenhuma conversão em andamento.';
+  }
+  desenharEtapas();
+}
+
+$('#btn-parar').addEventListener('click', async () => {
+  if (!job.id || !confirm('Parar a conversão em andamento?')) return;
+  try { await api('/api/stop/' + encodeURIComponent(job.id), {method: 'POST'}); } catch (e) { alert(e.message); }
+  atualizarVisaoGeral();
+});
+$('#btn-log').addEventListener('click', () => {
+  const log = $('#log');
+  log.hidden = !log.hidden;
+  $('#btn-log').textContent = log.hidden ? 'Mostrar log' : 'Esconder log';
+  if (!log.hidden) log.scrollTop = log.scrollHeight;
+});
+
+// ── aba Automação ────────────────────────────────────────────────
+const STATUS_PT = {pending: 'pendente', converting: 'convertendo', converted: 'aguardando troca', done: 'concluído',
+                   failed: 'falhou', skipped: 'pulado'};
+const ATIVOS = new Set(['pending', 'converting', 'converted', 'failed']);
+
+// Lote: o runner faz um episódio por vez; batch_stage diz onde cada item está.
+const FASE_LOTE = {waiting: 'aguardando no lote', download: 'baixando', convert: 'convertendo',
+                   validate: 'validando', upload: 'enviando', finishing: 'finalizando'};
+
+function textoStatus(i) {
+  const fase = i.status === 'converting' ? i.batch_stage : null;
+  return fase ? (FASE_LOTE[fase] || STATUS_PT.converting) : (STATUS_PT[i.status] || i.status);
+}
+
+function seloStatus(i) {
+  const fase = i.status === 'converting' ? i.batch_stage : null;
+  const classe = fase === 'waiting' ? 'pending' : i.status;
+  return `<span class="selo ${esc(classe)}">${esc(textoStatus(i))}</span>`;
+}
+
+// Ordenação da fila: clique no cabeçalho alterna crescente/decrescente. # = ordem de processamento.
+let ordemFila = {col: 'pos', dir: 1};
+let filaItens = [];
+const CHAVES_FILA = {
+  pos: i => i.position,
+  item: i => rotuloItem(i),
+  status: i => textoStatus(i),
+  modo: i => i.mode || i.forced_mode || '',
+  categoria: i => categoriaItem(i) === 'auto' ? 0 : 1,
+  origem: i => ferramentaItem(i),
+  obs: i => i.error || i.note || '',
+  quando: i => Number(i.updated_at || i.created_at || 0),
+};
+
+function compararFila(a, b) {
+  const chave = CHAVES_FILA[ordemFila.col];
+  const x = chave(a), y = chave(b);
+  const vazioX = x === null || x === undefined || x === '', vazioY = y === null || y === undefined || y === '';
+  if (vazioX || vazioY) {  // sem valor (ex.: item sem posição) fica sempre no fim
+    if (vazioX && vazioY) return Number(b.updated_at || 0) - Number(a.updated_at || 0);
+    return vazioX ? 1 : -1;
+  }
+  const r = typeof x === 'number' && typeof y === 'number' ? x - y
+    : String(x).localeCompare(String(y), 'pt-BR', {numeric: true, sensitivity: 'base'});
+  return r * ordemFila.dir || Number(b.updated_at || 0) - Number(a.updated_at || 0);
+}
+
+document.getElementById('fila-cabecalho').addEventListener('click', ev => {
+  const th = ev.target.closest('th[data-ordenar]');
+  if (!th) return;
+  const col = th.dataset.ordenar;
+  ordemFila = {col, dir: ordemFila.col === col ? -ordemFila.dir : 1};
+  desenharFila();
+});
+
+function ferramentaItem(i) { return i.kind === 'movie' ? 'radarr' : 'sonarr'; }
+// Categoria: automação (import do Sonarr/Radarr) tem prioridade; Acervo só inicia sem item da automação pendente.
+function categoriaItem(i) { return i.category || (i.source === 'acervo' ? 'acervo' : 'auto'); }
+function seloCategoria(i) {
+  if (categoriaItem(i) === 'acervo') {
+    const extra = i.status === 'pending' && i.held ? ' <span class="muted">aguardando a automação</span>' : '';
+    return `<span class="selo categoria-acervo" title="Só inicia quando não há item da automação pendente">Acervo</span>${extra}`;
+  }
+  return '<span class="selo categoria-auto" title="Prioridade: passa na frente do Acervo">Automação</span>';
+}
+function origemItem(i) {
+  const nome = ferramentaItem(i) === 'radarr' ? 'Radarr' : 'Sonarr';
+  const selo = `<span class="selo origem-${ferramentaItem(i)}">${nome}</span>`;
+  return i.source === 'acervo' && i.ignore_window ? `${selo} <span class="muted">fora da janela</span>` : selo;
+}
+
+function rotuloItem(i) {
+  if (i.kind === 'movie') return `${i.title || '?'}${i.year ? ' (' + i.year + ')' : ''}`;
+  const s = String(i.season || 0).padStart(2, '0'), e = String(i.episode || 0).padStart(2, '0');
+  return `${i.series_title || '?'} S${s}E${e}`;
+}
+
+async function carregarAutomacaoConfig() {
+  try {
+    const c = await api('/api/auto/config');
+    $('#auto-enabled').checked = !!c.enabled;
+    $('#auto-paused').checked = !!c.paused;
+    $('#auto-window-start').value = c.window_start || '00:00';
+    $('#auto-window-end').value = c.window_end || '23:59';
+  } catch (e) { mensagem($('#auto-msg'), e.message, true); }
+}
+
+$('#btn-auto-salvar').addEventListener('click', async () => {
+  try {
+    await api('/api/auto/config', {json: {
+      enabled: $('#auto-enabled').checked, paused: $('#auto-paused').checked,
+      window_start: $('#auto-window-start').value, window_end: $('#auto-window-end').value,
+    }});
+    mensagem($('#auto-msg'), 'Salvo.');
+    atualizarVisaoGeral();
+  } catch (e) { mensagem($('#auto-msg'), e.message, true); }
+});
+
+async function carregarFila() {
+  let dados;
+  try { dados = await api('/api/auto/queue'); } catch (e) { $('#fila-contagem').textContent = e.message; return; }
+  const c = dados.counts || {};
+  filaAguardandoTroca = c.converted || 0;
+  $('#fila-contagem').textContent = Object.keys(STATUS_PT).map(s => `${STATUS_PT[s]}: ${c[s] || 0}`).join(' · ');
+  const filtro = $('#fila-status').value, origem = $('#fila-origem').value, categoria = $('#fila-categoria').value;
+  filaItens = (dados.items || []).filter(i =>
+    (filtro === 'all' || (filtro ? i.status === filtro : ATIVOS.has(i.status))) &&
+    (!categoria || categoriaItem(i) === categoria) && (!origem || ferramentaItem(i) === origem));
+  desenharFila();
+  $('#auto-log').textContent = (dados.log || []).join('\n');
+  desenharEtapas();
+}
+
+function desenharFila() {
+  document.querySelectorAll('#fila-cabecalho th[data-ordenar]').forEach(th => {
+    const ativo = th.dataset.ordenar === ordemFila.col;
+    th.classList.toggle('ordenado', ativo);
+    th.dataset.seta = ativo ? (ordemFila.dir > 0 ? '▲' : '▼') : '';
+  });
+  const itens = [...filaItens].sort(compararFila);
+  $('#fila-corpo').innerHTML = itens.map(i => `
+    <tr>
+      <td class="num muted">${i.position ? esc(i.position) : '–'}${i.status === 'pending' && i.priority_at ? ' <span title="Com prioridade">⬆</span>' : ''}${i.resuming && !i.priority_at ? ' <span title="Lote pausado: continua antes do resto da fila">↻</span>' : ''}</td>
+      <td title="${esc(i.local_path)}">${esc(rotuloItem(i))}</td>
+      <td>${seloStatus(i)}</td>
+      <td>${esc(i.mode || i.forced_mode || '–')}</td>
+      <td>${seloCategoria(i)}</td>
+      <td>${origemItem(i)}</td>
+      <td class="${i.error ? 'erro-texto' : 'muted'}">${esc(i.error || i.note || '')}</td>
+      <td class="muted">${quando(i.updated_at || i.created_at)}</td>
+      <td><div class="linha-acoes">
+        ${i.status === 'pending' && !i.priority_at ? `<button class="pequeno" data-acao="prioritize" data-id="${esc(i.id)}" title="Colocar no topo da fila (depois do que está convertendo)">⬆ Prioridade</button>` : ''}
+        ${i.status === 'pending' && i.priority_at ? `<button class="pequeno" data-acao="unprioritize" data-id="${esc(i.id)}" title="Voltar à ordem normal da fila">Tirar prioridade</button>` : ''}
+        ${['failed', 'skipped', 'done'].includes(i.status) ? `<button class="pequeno" data-acao="retry" data-id="${esc(i.id)}">Repetir</button>` : ''}
+        ${i.status === 'converted' ? `<button class="pequeno" data-acao="force-swap" data-id="${esc(i.id)}">Trocar agora</button>` : ''}
+        <button class="pequeno" data-log-item="${esc(i.id)}">Log</button>
+        ${i.status !== 'converting' ? `<button class="pequeno perigo" data-acao="remove" data-id="${esc(i.id)}">Descartar</button>` : ''}
+      </div></td>
+    </tr>`).join('') || '<tr><td colspan="9" class="muted">Nada aqui.</td></tr>';
+}
+
+$('#fila-corpo').addEventListener('click', async ev => {
+  const logBtn = ev.target.closest('button[data-log-item]');
+  if (logBtn) { abrirLogItem(logBtn.dataset.logItem); return; }
+  const b = ev.target.closest('button[data-acao]');
+  if (!b) return;
+  if (b.dataset.acao === 'remove' && !confirm('Descartar este item da fila?')) return;
+  try { await api('/api/auto/queue/' + encodeURIComponent(b.dataset.id) + '/' + b.dataset.acao, {method: 'POST'}); }
+  catch (e) { alert(e.message); }
+  carregarFila();
+});
+$('#fila-status').addEventListener('change', carregarFila);
+$('#fila-origem').addEventListener('change', carregarFila);
+$('#fila-categoria').addEventListener('change', carregarFila);
+aoAbrirAba.automacao = () => { carregarAutomacaoConfig(); carregarFila(); };
+
+
+// ── aba Manual ───────────────────────────────────────────────────
+let manualNomeEditado = false, manualAno = '';
+
+function inferirSerie(limparTvdb = true, atualizarNome = true) {
+  const origem = $('#m-origin').value.trim().replace(/[\\/]+$/, '');
+  const pasta = origem.split(/[\\/]/).pop() || '';
+  const m = pasta.match(/^(.*?)\s*[\[(](\d{4})[\])]\s*$/);
+  const nome = (m ? m[1] : pasta).trim();
+  manualAno = m ? m[2] : '';
+  const campo = $('#m-series');
+  const mudou = atualizarNome && nome && !manualNomeEditado && campo.value.trim() !== nome;
+  if (atualizarNome && nome && !manualNomeEditado) campo.value = nome;
+  $('#m-year').textContent = manualAno ? `Ano identificado: ${manualAno}` : (pasta ? 'Ano não identificado na pasta' : '');
+  if (limparTvdb && mudou) { $('#m-tvdb').value = ''; $('#m-tvdb-grupo').hidden = true; }
+}
+
+function configManual() {
+  return {
+    origin_path: $('#m-origin').value.trim(), work_dir: $('#m-work').value.trim(), mode: $('#m-mode').value,
+    platform_target: $('#m-platform').value, series_name: $('#m-series').value.trim(), tvdbid: $('#m-tvdb').value.trim(),
+    skip_tag: $('#m-skip').value.trim(), delete_original: $('#m-delete').checked, recursive: $('#m-recursive').checked,
+  };
+}
+
+function preencherManual(c) {
+  $('#m-origin').value = c.origin_path || ''; $('#m-work').value = c.work_dir || '';
+  $('#m-mode').value = c.mode || 'full'; $('#m-platform').value = c.platform_target || 'auto';
+  $('#m-series').value = c.series_name || ''; $('#m-tvdb').value = c.tvdbid || '';
+  $('#m-skip').value = c.skip_tag || '';
+  $('#m-delete').checked = !!c.delete_original; $('#m-recursive').checked = !!c.recursive;
+  inferirSerie(false, false);
+}
+
+let manualCarregado = false;
+async function carregarManual() {
+  if (manualCarregado) return;
+  try { preencherManual(await api('/api/config')); manualCarregado = true; }
+  catch (e) { mensagem($('#m-msg'), 'Erro ao carregar config: ' + e.message, true); }
+}
+
+async function salvarManual(silencioso = false) {
+  const dados = await api('/api/config', {json: configManual()});
+  if (dados.config) preencherManual(dados.config);
+  if (!silencioso) {
+    const texto = dados.config && dados.config.tvdbid ? `Config salvo com TVDB ${dados.config.tvdbid}` : 'Config salvo';
+    mensagem($('#m-msg'), dados.runner_tvdb_arg ? `${texto}; o runner usará ${dados.runner_tvdb_arg}` : texto);
+  }
+  return dados;
+}
+
+function opcaoTvdb(item, ano) {
+  const o = document.createElement('option');
+  o.value = item.tvdb_id; o.dataset.nome = item.name;
+  o.textContent = `${item.name}${item.year ? ` (${item.year})` : ''} — TVDB ${item.tvdb_id}` +
+    `${item.network ? ` — ${item.network}` : ''}${ano && item.year_match === false ? ' — ano diferente' : ''}`;
+  return o;
+}
+
+async function buscarTvdb() {
+  inferirSerie(false);
+  const nome = $('#m-series').value.trim(), digitado = $('#m-tvdb').value.trim();
+  const id = /^\d+$/.test(digitado) ? digitado : (/^\d+$/.test(nome) ? nome : '');
+  if (!id && nome.length < 2) { mensagem($('#m-msg'), 'Informe o nome da série ou o TVDB ID', true); return; }
+  const botao = $('#m-btn-tvdb'), lista = $('#m-tvdb-lista');
+  botao.disabled = true;
+  try {
+    lista.innerHTML = '<option value="">Selecione para confirmar</option>';
+    if (id) {
+      const item = (await api('/api/tvdb/lookup?id=' + encodeURIComponent(id))).result;
+      lista.appendChild(opcaoTvdb(item, ''));
+      lista.value = item.tvdb_id; $('#m-tvdb').value = item.tvdb_id;
+      if (item.name) $('#m-series').value = item.name;
+      $('#m-tvdb-grupo').hidden = false;
+      mensagem($('#m-msg'), `TVDB ${item.tvdb_id} encontrado: ${item.name}`);
+      return;
+    }
+    const params = new URLSearchParams({q: nome});
+    if (manualAno) params.set('year', manualAno);
+    const dados = await api('/api/tvdb/search?' + params.toString());
+    (dados.results || []).forEach(item => lista.appendChild(opcaoTvdb(item, manualAno)));
+    $('#m-tvdb-grupo').hidden = !(dados.results || []).length;
+    if (dados.auto_match) {
+      lista.value = dados.auto_match.tvdb_id; $('#m-tvdb').value = dados.auto_match.tvdb_id;
+      $('#m-series').value = dados.auto_match.name;
+      mensagem($('#m-msg'), `TVDB ${dados.auto_match.tvdb_id} validado por nome${manualAno ? ` e ano ${manualAno}` : ''}; confirme na lista`);
+    } else {
+      $('#m-tvdb').value = '';
+      mensagem($('#m-msg'), (dados.results || []).length ? 'Selecione a série correta' : 'Nenhuma série encontrada', !(dados.results || []).length);
+    }
+  } catch (e) { mensagem($('#m-msg'), 'Erro na busca: ' + e.message, true); }
+  finally { botao.disabled = false; }
+}
+
+$('#m-origin').addEventListener('input', () => inferirSerie(true));
+$('#m-series').addEventListener('input', () => {
+  manualNomeEditado = $('#m-series').value.trim() !== '';
+  $('#m-tvdb').value = ''; $('#m-tvdb-grupo').hidden = true;
+});
+$('#m-tvdb-lista').addEventListener('change', ev => {
+  const o = ev.target.selectedOptions[0];
+  $('#m-tvdb').value = o.value;
+  if (o.dataset.nome) $('#m-series').value = o.dataset.nome;
+});
+$('#m-btn-tvdb').addEventListener('click', buscarTvdb);
+$('#m-btn-salvar').addEventListener('click', () => salvarManual().catch(e => mensagem($('#m-msg'), e.message, true)));
+$('#m-btn-listar').addEventListener('click', async () => {
+  const caixa = $('#m-arquivos');
+  try {
+    await salvarManual(true);  // a lista usa a pasta salva
+    const dados = await api('/api/files');
+    caixa.hidden = false;
+    caixa.innerHTML = (dados.files || []).length
+      ? `<div>${dados.files.length} arquivo(s):</div><ul>${dados.files.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`
+      : 'Nenhum arquivo de vídeo na pasta de origem.';
+  } catch (e) { mensagem($('#m-msg'), e.message, true); }
+});
+$('#m-btn-executar').addEventListener('click', async () => {
+  const botao = $('#m-btn-executar');
+  if ($('#m-delete').checked && !confirm('O original será apagado depois de cada conversão validada. Continuar?')) return;
+  botao.disabled = true;
+  try {
+    const dados = await api('/api/run', {json: configManual()});
+    if (dados.tvdbid) $('#m-tvdb').value = dados.tvdbid;
+    if (dados.series_name) $('#m-series').value = dados.series_name;
+    mensagem($('#m-msg'), 'Execução iniciada.');
+    atualizarVisaoGeral();
+  } catch (e) { mensagem($('#m-msg'), e.message, true); }
+  finally { botao.disabled = false; }
+});
+aoAbrirAba.manual = carregarManual;
+
+// ── aba Configurações ────────────────────────────────────────────
+const INTEGRACOES = {
+  sonarr: {titulo: 'Sonarr', campos: [['url', 'URL', 'url', 'http://192.168.15.x:8989'], ['apikey', 'API key', 'secret']]},
+  radarr: {titulo: 'Radarr', campos: [['url', 'URL', 'url', 'http://192.168.15.x:7878'], ['apikey', 'API key', 'secret']]},
+  plex: {titulo: 'Plex', campos: [['url', 'URL', 'url', 'http://192.168.15.x:32400'], ['token', 'Token (X-Plex-Token)', 'secret']]},
+  qbittorrent: {titulo: 'qBittorrent', campos: [['url', 'URL (Web UI)', 'url', 'http://192.168.15.x:8080'], ['username', 'Usuário', 'text'], ['password', 'Senha', 'secret']]},
+};
+
+function estadoSalvo(el, estado, texto) {
+  el.className = 'salvo ' + estado;
+  el.textContent = texto;
+  if (estado === 'ok') setTimeout(() => { if (el.textContent === texto) el.textContent = ''; }, 2500);
+}
+
+async function salvarCampo(url, dados, el) {
+  estadoSalvo(el, 'busy', 'salvando…');
+  try {
+    const r = await api(url, {json: dados});
+    estadoSalvo(el, 'ok', '✓ salvo');
+    return r || true;
+  } catch (e) { estadoSalvo(el, 'err', e.message); return null; }
+}
+
+// Campo com salvamento automático. tipos: text|path|url|int|number|bool|choice|time|secret
+function campoConfig({rotulo, tipo, valor, opcoes, dica, exemplo, salvar}) {
+  const caixa = document.createElement('div');
+  caixa.className = 'campo-config';
+  const lab = document.createElement('label');
+  lab.textContent = rotulo;
+  const linha = document.createElement('div');
+  linha.className = 'linha';
+  const estado = document.createElement('span');
+  estado.className = 'salvo';
+  let entrada;
+  if (tipo === 'bool') {
+    entrada = document.createElement('input');
+    entrada.type = 'checkbox'; entrada.checked = !!valor;
+    entrada.addEventListener('change', () => salvar(entrada.checked, estado));
+  } else if (tipo === 'choice') {
+    entrada = document.createElement('select');
+    (opcoes || []).forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c === '' ? '(padrão)' : c; entrada.appendChild(o); });
+    entrada.value = valor ?? '';
+    entrada.addEventListener('change', () => salvar(entrada.value, estado));
+  } else {
+    entrada = document.createElement('input');
+    entrada.type = tipo === 'secret' ? 'password' : tipo === 'time' ? 'time' : 'text';
+    entrada.autocomplete = 'off';
+    if (tipo === 'secret') { entrada.value = ''; entrada.placeholder = valor ? `${valor} (salvo)` : 'não configurado'; }
+    else { entrada.value = valor ?? ''; if (exemplo) entrada.placeholder = exemplo; }
+    let sujo = false, timer = null;
+    const gravar = () => {
+      clearTimeout(timer);
+      if (!sujo) return;
+      sujo = false;
+      if (tipo === 'secret' && entrada.value === '') return;
+      salvar(entrada.value, estado).then(ok => {
+        if (ok && tipo === 'secret') {
+          const digitado = entrada.value;
+          entrada.value = ''; entrada.type = 'password'; entrada.placeholder = `****${digitado.slice(-4)} (salvo)`;
+        }
+      });
+    };
+    // Segredos só salvam ao sair do campo ou com Enter: o atraso salvaria meia senha.
+    entrada.addEventListener('input', () => { sujo = true; clearTimeout(timer); if (tipo !== 'secret') timer = setTimeout(gravar, 600); });
+    entrada.addEventListener('blur', gravar);
+    entrada.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); gravar(); } });
+  }
+  linha.appendChild(entrada);
+  if (tipo === 'secret') {
+    const ver = document.createElement('button');
+    ver.className = 'pequeno'; ver.textContent = 'mostrar';
+    ver.title = 'Mostra só o que você digitou agora; o valor salvo nunca é exibido.';
+    ver.addEventListener('click', () => { entrada.type = entrada.type === 'password' ? 'text' : 'password'; ver.textContent = entrada.type === 'password' ? 'mostrar' : 'ocultar'; });
+    const limpar = document.createElement('button');
+    limpar.className = 'pequeno'; limpar.textContent = 'limpar';
+    limpar.addEventListener('click', () => {
+      if (!confirm(`Apagar ${rotulo}?`)) return;
+      salvar('', estado).then(ok => { if (ok) entrada.placeholder = 'não configurado'; });
+    });
+    linha.appendChild(ver); linha.appendChild(limpar);
+  }
+  linha.appendChild(estado);
+  caixa.appendChild(lab); caixa.appendChild(linha);
+  if (dica) { const d = document.createElement('span'); d.className = 'dica'; d.textContent = dica; caixa.appendChild(d); }
+  return caixa;
+}
+
+function desenharGrupo(nome, grupo) {
+  const caixa = document.getElementById('group-' + nome);
+  if (!caixa) return;
+  caixa.innerHTML = '';
+  grupo.fields.forEach(f => caixa.appendChild(campoConfig({
+    rotulo: f.label, tipo: f.kind, valor: grupo.values[f.key], opcoes: f.choices, dica: f.hint,
+    salvar: (v, el) => salvarCampo('/api/settings/group/' + nome, {[f.key]: v}, el),
+  })));
+}
+
+function desenharIntegracoes(valores) {
+  const caixa = $('#integracoes');
+  caixa.innerHTML = '';
+  Object.entries(INTEGRACOES).forEach(([nome, meta]) => {
+    const bloco = document.createElement('div');
+    bloco.className = 'bloco'; bloco.style.background = 'var(--campo)'; bloco.style.marginBottom = '10px';
+    bloco.innerHTML = `<div class="bloco-topo"><h3 class="titulo">${meta.titulo}</h3><div class="linha-acoes"><span class="salvo"></span><button class="pequeno">Testar</button></div></div><div class="grade"></div>`;
+    const resultado = $('.salvo', bloco);
+    $('button', bloco).addEventListener('click', async () => {
+      estadoSalvo(resultado, 'busy', 'testando…');
+      try { const r = await api('/api/settings/integration/' + nome + '/test', {method: 'POST'}); estadoSalvo(resultado, r.ok ? 'ok' : 'err', r.message || ''); }
+      catch (e) { estadoSalvo(resultado, 'err', e.message); }
+    });
+    meta.campos.forEach(([chave, rotulo, tipo, exemplo]) => $('.grade', bloco).appendChild(campoConfig({
+      rotulo, tipo, exemplo, valor: (valores[nome] || {})[chave],
+      salvar: (v, el) => salvarCampo('/api/settings/integration/' + nome, {[chave]: v}, el),
+    })));
+    caixa.appendChild(bloco);
+  });
+}
+
+async function carregarPerfil(nome) {
+  const corpo = $('#perfil-corpo');
+  corpo.textContent = 'Carregando…';
+  let dados;
+  try { dados = await api('/api/settings/profiles/' + encodeURIComponent(nome)); }
+  catch (e) { corpo.textContent = e.message; return; }
+  corpo.innerHTML = '';
+  dados.sections.forEach(sec => {
+    const det = document.createElement('details');
+    det.className = 'secao-perfil';
+    det.open = ['Video', 'Audio', 'Subtitle'].includes(sec.section);
+    det.innerHTML = `<summary>${esc(sec.section)} (${sec.fields.length})</summary><div class="grade" style="margin-top:8px"></div>`;
+    sec.fields.forEach(f => $('.grade', det).appendChild(campoConfig({
+      rotulo: f.key, tipo: f.kind, valor: f.kind === 'bool' ? f.value === 'True' : f.value,
+      salvar: (v, el) => salvarCampo('/api/settings/profiles/' + encodeURIComponent(nome), {section: sec.section, key: f.key, value: v}, el),
+    })));
+    corpo.appendChild(det);
+  });
+}
+
+async function carregarConfiguracoes() {
+  let dados;
+  try { dados = await api('/api/settings'); } catch (e) { $('#group-media_manager').textContent = e.message; return; }
+  Object.entries(dados.groups).forEach(([nome, grupo]) => desenharGrupo(nome, grupo));
+  desenharIntegracoes(dados.integrations || {});
+  $('#wh-url').value = dados.webhook.url; $('#wh-radarr-url').value = dados.webhook.radarr_url || '';
+  $('#wh-user').value = dados.webhook.username;
+  const tok = $('#wh-token'); tok.type = 'password'; tok.value = ''; tok.placeholder = dados.webhook.token;
+  const perfis = (await api('/api/settings/profiles')).profiles || [];
+  const lista = $('#perfil-lista'), anterior = lista.value;
+  lista.innerHTML = perfis.map(p => `<option value="${esc(p)}">${esc(p.replace(/^autoProcess\.?|\.ini$/g, '') || 'padrão')} — ${esc(p)}</option>`).join('');
+  lista.value = perfis.includes(anterior) ? anterior : (perfis.find(p => p === 'autoProcess.qsv.fast.ini') || perfis[0] || '');
+  if (lista.value) carregarPerfil(lista.value);
+}
+
+$('#config-abas').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-painel]');
+  if (!b) return;
+  $$('#config-abas button').forEach(x => x.classList.toggle('ativa', x === b));
+  $$('.painel-config').forEach(p => p.classList.toggle('ativo', p.id === b.dataset.painel));
+});
+$('#perfil-lista').addEventListener('change', ev => carregarPerfil(ev.target.value));
+$$('button[data-copiar]').forEach(b => b.addEventListener('click', () => navigator.clipboard?.writeText($('#' + b.dataset.copiar).value)));
+$('#btn-wh-novo').addEventListener('click', async () => {
+  if (!confirm('Gerar um novo token? O webhook atual no Sonarr/Radarr deixa de funcionar até você colar o novo.')) return;
+  try {
+    const r = await api('/api/settings/webhook-token', {method: 'POST'});
+    const tok = $('#wh-token'); tok.type = 'text'; tok.value = r.webhook_token;
+    $('#wh-dica').textContent = 'Copie agora e cole no Password do webhook. Ele não será exibido de novo.';
+  } catch (e) { $('#wh-dica').textContent = e.message; }
+});
+$('#btn-telegram-teste').addEventListener('click', async () => {
+  const saida = $('#telegram-resultado');
+  saida.textContent = 'Enviando…'; saida.className = 'mensagem';
+  try { const r = await api('/api/settings/telegram/test', {method: 'POST'}); mensagem(saida, r.detail || (r.ok ? 'Enviado.' : 'Falhou.'), !r.ok); }
+  catch (e) { mensagem(saida, 'Falhou: ' + e.message, true); }
+  atualizarVisaoGeral();
+});
+aoAbrirAba.config = carregarConfiguracoes;
+
+
+// ── aba Acervo ───────────────────────────────────────────────────
+const acervo = {resultados: [], selecionados: new Set(), temporadas: {}, ordem: 'size', desc: true,
+                analise: null, itens: [], timer: null};
+
+function filtrosAcervo() {
+  return {catalog: $('#ac-catalogo').value, root: $('#ac-raiz').value, min_gb: Number($('#ac-min').value || 0),
+          max_gb: Number($('#ac-max').value || 0), hide_optimized: $('#ac-esconder').checked,
+          custom_format: $('#ac-cf').value.trim(), subtitle_lang: $('#ac-leg').value, title: $('#ac-titulo').value.trim()};
+}
+
+async function carregarRaizes(escolher = '') {
+  const lista = $('#ac-raiz');
+  lista.innerHTML = '<option value="">Todas</option>';
+  try {
+    const dados = await api('/api/acervo/roots?catalog=' + $('#ac-catalogo').value);
+    (dados.roots || []).forEach(r => {
+      const o = document.createElement('option');
+      o.value = r.path; o.textContent = `${r.path} (${r.free_gb} GB livres)`;
+      lista.appendChild(o);
+    });
+  } catch (e) { mensagem($('#ac-msg'), e.message, true); }
+  if (escolher && !$$('option', lista).some(o => o.value === escolher)) {
+    const o = document.createElement('option'); o.value = escolher; o.textContent = escolher; lista.appendChild(o);
+  }
+  lista.value = escolher;
+}
+
+async function carregarBuscasSalvas() {
+  try {
+    const dados = await api('/api/acervo/searches');
+    acervo.buscas = dados.searches || [];
+    $('#ac-buscas').innerHTML = '<option value="">Buscas salvas…</option>' +
+      acervo.buscas.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+  } catch (e) { /* sem banco: lista vazia */ }
+}
+
+function temporadasEscolhidas(r) {
+  return acervo.temporadas[r.id] || new Set(r.seasons);
+}
+
+function arquivosEscolhidos(r) {
+  if (r.kind === 'movie') return r.file_list;
+  const ts = temporadasEscolhidas(r);
+  return r.file_list.filter(f => ts.has(f.season));
+}
+
+function desenharResultados() {
+  const chave = acervo.ordem, sinal = acervo.desc ? -1 : 1;
+  const linhas = [...acervo.resultados].sort((a, b) => {
+    const x = a[chave] ?? '', y = b[chave] ?? '';
+    return (typeof x === 'string' ? x.localeCompare(y, 'pt-BR') : x - y) * sinal;
+  });
+  $('#ac-corpo').innerHTML = linhas.map(r => {
+    const ts = temporadasEscolhidas(r);
+    const temporadas = r.kind === 'movie' ? '<span class="muted">–</span>' : `<div class="temporadas">${r.seasons.map(t =>
+      `<label><input type="checkbox" data-temporada="${esc(t)}" data-id="${esc(r.id)}" ${ts.has(t) ? 'checked' : ''}>T${esc(t)}</label>`).join('')}</div>`;
+    return `<tr>
+      <td><input type="checkbox" data-titulo="${esc(r.id)}" ${acervo.selecionados.has(r.id) ? 'checked' : ''}></td>
+      <td title="${esc(r.path)}">${esc(r.title)}</td><td class="num">${esc(r.year || '')}</td>
+      <td class="num">${esc(r.files)}</td><td class="num">${gb(r.size)}</td><td class="num">${Number(r.gb_per_file).toFixed(2)}</td>
+      <td>${temporadas}</td></tr>`;
+  }).join('') || '<tr><td colspan="7" class="muted">Nada encontrado com esses filtros.</td></tr>';
+  $$('#ac-resultados-bloco th[data-ordem]').forEach(th => {
+    th.textContent = th.textContent.replace(/ [▲▼]$/, '') + (th.dataset.ordem === chave ? (acervo.desc ? ' ▼' : ' ▲') : '');
+  });
+  const escolhidos = acervo.resultados.filter(r => acervo.selecionados.has(r.id));
+  const arquivos = escolhidos.flatMap(arquivosEscolhidos);
+  $('#ac-resumo').textContent = `${acervo.resultados.length} título(s) · ${gb(acervo.resultados.reduce((t, r) => t + r.size, 0))}` +
+    ` · selecionados: ${escolhidos.length} título(s), ${arquivos.length} arquivo(s), ${gb(arquivos.reduce((t, f) => t + (f.size || 0), 0))}`;
+  $('#ac-btn-analisar').disabled = !arquivos.length;
+  guardarAcervo();
+}
+
+// localStorage, not the per-tab storage: a phone browser discards the tab when the user switches apps
+const ACERVO_VALIDADE_MS = 6 * 3600 * 1000;
+function guardarAcervo() {
+  // the phone may discard the page when you switch apps: keep the search, the choices and the analysis
+  try {
+    localStorage.setItem('mm-acervo', JSON.stringify({salvo: Date.now(),
+      filtros: filtrosAcervo(), busca: acervo.buscaId || null, resultados: acervo.resultados,
+      selecionados: [...acervo.selecionados], temporadas: Object.fromEntries(Object.entries(acervo.temporadas).map(([k, v]) => [k, [...v]])),
+      analise: acervo.analise ? acervo.analise.id : null, itens: acervo.itens}));
+  } catch (e) { try { localStorage.removeItem('mm-acervo'); } catch (_) { /* no storage */ } }  // never restore stale state
+}
+
+function mostrarResultadosBusca(dados) {
+  acervo.resultados = dados.results || [];
+  acervo.selecionados = new Set(); acervo.temporadas = {};
+  $('#ac-todos').checked = false;
+  $('#ac-resultados-bloco').hidden = false;
+  desenharResultados();
+  mensagem($('#ac-msg'), `${dados.count} título(s), ${dados.total_gb} GB.`);
+  if ((dados.errors || []).length) {
+    $('#ac-erros').hidden = false;
+    $('#ac-erros').textContent = 'Não foi possível ler: ' + dados.errors.map(e => `${e.title} (${e.error})`).join('; ');
+  }
+}
+
+async function acompanharBusca() {
+  clearTimeout(acervo.timerBusca);
+  if (!acervo.buscaId) return;
+  let st;
+  try { st = await api('/api/acervo/search/run/' + acervo.buscaId); }
+  catch (e) {
+    // server restarted (search lost) or offline for a moment: try again unless the run is gone
+    if (/não encontrada/.test(e.message)) { acervo.buscaId = null; $('#ac-btn-buscar').disabled = false; mensagem($('#ac-msg'), 'A busca se perdeu (servidor reiniciado). Busque de novo.', true); guardarAcervo(); return; }
+    acervo.timerBusca = setTimeout(acompanharBusca, 3000); return;
+  }
+  if (st.status === 'running') { acervo.timerBusca = setTimeout(acompanharBusca, 1500); return; }
+  acervo.buscaId = null;
+  $('#ac-btn-buscar').disabled = false;
+  if (st.status === 'done') mostrarResultadosBusca(st.result); else mensagem($('#ac-msg'), st.error || 'A busca falhou.', true);
+  guardarAcervo();
+}
+
+async function buscarAcervo() {
+  $('#ac-btn-buscar').disabled = true;
+  mensagem($('#ac-msg'), 'Buscando… (pode sair do app: a busca continua no servidor)');
+  $('#ac-erros').hidden = true;
+  try {
+    acervo.buscaId = (await api('/api/acervo/search/start', {json: filtrosAcervo()})).id;
+    guardarAcervo();
+    acervo.timerBusca = setTimeout(acompanharBusca, 800);
+  } catch (e) { $('#ac-btn-buscar').disabled = false; mensagem($('#ac-msg'), e.message, true); }
+}
+
+function restaurarAcervo() {
+  let g;
+  try { g = JSON.parse(localStorage.getItem('mm-acervo') || 'null'); } catch (e) { g = null; }
+  if (!g || !(Date.now() - (g.salvo || 0) < ACERVO_VALIDADE_MS)) return false;
+  const f = g.filtros || {};
+  $('#ac-catalogo').value = f.catalog === 'radarr' ? 'radarr' : 'sonarr';
+  $('#ac-min').value = f.min_gb ?? 10; $('#ac-max').value = f.max_gb ?? 0;
+  $('#ac-esconder').checked = f.hide_optimized !== false;
+  $('#ac-cf').value = f.custom_format || ''; $('#ac-leg').value = f.subtitle_lang || '';
+  $('#ac-titulo').value = f.title || '';
+  acervo.raizGuardada = f.root || '';
+  if ((g.resultados || []).length) {
+    acervo.resultados = g.resultados;
+    acervo.selecionados = new Set(g.selecionados || []);
+    acervo.temporadas = Object.fromEntries(Object.entries(g.temporadas || {}).map(([k, v]) => [k, new Set(v)]));
+    $('#ac-resultados-bloco').hidden = false;
+    desenharResultados();
+  }
+  if (g.busca) { acervo.buscaId = g.busca; $('#ac-btn-buscar').disabled = true; mensagem($('#ac-msg'), 'Buscando…'); acompanharBusca(); }
+  if (g.analise && (g.itens || []).length) {
+    acervo.itens = g.itens;
+    acervo.analise = {id: g.analise, status: 'running', done: 0, total: g.itens.length};
+    $('#ac-analise-bloco').hidden = false;
+    acompanharAnalise();
+  }
+  return true;
+}
+
+// back from another app: resume whatever was being followed (the browser may have killed the request)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (acervo.buscaId) acompanharBusca();
+  if (acervo.analise && acervo.analise.status === 'running') acompanharAnalise();
+  atualizarVisaoGeral();
+});
+
+$('#ac-corpo').addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.dataset.titulo) {
+    const id = Number(t.dataset.titulo);
+    t.checked ? acervo.selecionados.add(id) : acervo.selecionados.delete(id);
+  } else if (t.dataset.temporada) {
+    const r = acervo.resultados.find(x => x.id === Number(t.dataset.id));
+    const ts = new Set(temporadasEscolhidas(r));
+    t.checked ? ts.add(Number(t.dataset.temporada)) : ts.delete(Number(t.dataset.temporada));
+    acervo.temporadas[r.id] = ts;
+    if (ts.size) acervo.selecionados.add(r.id);
+  }
+  desenharResultados();
+});
+$('#ac-todos').addEventListener('change', ev => {
+  acervo.selecionados = ev.target.checked ? new Set(acervo.resultados.map(r => r.id)) : new Set();
+  desenharResultados();
+});
+$$('#ac-resultados-bloco th[data-ordem]').forEach(th => th.addEventListener('click', () => {
+  acervo.desc = acervo.ordem === th.dataset.ordem ? !acervo.desc : th.dataset.ordem !== 'title';
+  acervo.ordem = th.dataset.ordem;
+  desenharResultados();
+}));
+
+// Modos: o que é processado (o resto é copiado). full = vídeo + áudio + legendas.
+const MODOS = ['full', 'video', 'audio', 'legendas', 'video+legendas', 'audio+legendas', 'video+audio'];
+
+function modosPara(modo) {
+  const anime = String(modo || '').endsWith('-anime');
+  return [...MODOS.map(m => anime ? m + '-anime' : m), ...(anime ? MODOS : []), 'skip'];
+}
+
+// Resumo da análise por parte: o que o arquivo tem e o que a conversão faz (amarelo = vai processar).
+function celulaParte(parte) {
+  if (!parte) return '<td class="muted">–</td>';
+  const info = parte.info ? `<div>${esc(parte.info)}</div>` : '';
+  return `<td class="parte">${info}<div class="${parte.work ? 'acao-faz' : 'acao-copia'}">${esc(parte.action)}</div></td>`;
+}
+
+function linhaAnalise(i, n) {
+  const pronto = i.mode && !i.error;
+  const seletor = pronto ? `<select data-modo="${n}">${modosPara(i.mode).map(m =>
+    `<option ${m === i.escolhido ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>` : '<span class="muted">…</span>';
+  const obs = i.error ? `<span class="erro-texto">${esc(i.error)}</span>` : esc(i.reason || '');
+  return `<td><input type="checkbox" data-enviar="${n}" ${i.enviar ? 'checked' : ''} ${pronto ? '' : 'disabled'}></td>
+      <td>${esc(i.title)}${i.kind === 'movie' ? '' : ` <span class="muted">T${esc(i.season)}</span>`}</td>
+      <td title="${esc(i.local_path)}">${esc(nomeArquivo(i.path))}</td><td class="num">${gb(i.size)}</td>
+      <td class="muted">${esc(i.via || '')}</td>
+      ${celulaParte(i.summary && i.summary.video)}${celulaParte(i.summary && i.summary.audio)}${celulaParte(i.summary && i.summary.legendas)}
+      <td>${i.error ? '' : seletor}</td><td>${obs}</td>`;
+}
+
+function avisoAutomacao() {
+  const el = $('#ac-aviso-automacao');
+  if (!el) return;
+  const desligada = estadoAutomacao === 'desligado', pausada = estadoAutomacao === 'pausado';
+  el.hidden = !(desligada || pausada);
+  el.textContent = desligada ? 'A automação está desligada: os itens enviados ficam esperando na fila até você ligá-la (aba Automação).'
+    : pausada ? 'A automação está pausada: os itens enviados ficam esperando na fila até você retomá-la (aba Automação).' : '';
+}
+
+function desenharAnalise() {
+  const st = acervo.analise;
+  if (!st) return;
+  const pct = st.total ? Math.round(st.done / st.total * 100) : 100;
+  $('#ac-barra').style.width = pct + '%';
+  const rotulo = {running: 'analisando', done: 'concluída', cancelled: 'cancelada'}[st.status] || st.status;
+  $('#ac-analise-resumo').textContent = `${rotulo} · ${st.done}/${st.total} arquivo(s)`;
+  $('#ac-btn-cancelar').hidden = st.status !== 'running';
+  // rows are redrawn one by one and only when they change: a mode dropdown the user has open stays open
+  const corpo = $('#ac-an-corpo');
+  if (corpo.rows.length !== acervo.itens.length) corpo.innerHTML = acervo.itens.map(() => '<tr></tr>').join('');
+  acervo.itens.forEach((i, n) => {
+    const assinatura = JSON.stringify([i.path, i.mode, i.error, i.via, i.reason, i.escolhido, i.enviar, i.summary]);
+    const linha = corpo.rows[n];
+    if (linha.dataset.assinatura !== assinatura) { linha.innerHTML = linhaAnalise(i, n); linha.dataset.assinatura = assinatura; }
+  });
+  const enviar = acervo.itens.filter(i => i.enviar && i.escolhido !== 'skip');
+  $('#ac-btn-enviar').disabled = !enviar.length;
+  $('#ac-btn-enviar').textContent = `Enviar para fila (${enviar.length})`;
+  avisoAutomacao();
+  guardarAcervo();
+}
+
+async function acompanharAnalise() {
+  clearTimeout(acervo.timer);
+  if (!acervo.analise) return;
+  try {
+    const st = await api('/api/acervo/analyze/' + acervo.analise.id);
+    st.items.forEach((r, n) => {
+      const i = acervo.itens[n];
+      if (r.mode && !i.mode) { i.escolhido = r.mode; i.enviar = r.mode !== 'skip'; }
+      Object.assign(i, {mode: r.mode, reason: r.reason, error: r.error, via: r.via, summary: r.summary});
+    });
+    acervo.analise = st;
+    desenharAnalise();
+    if (st.status === 'running') acervo.timer = setTimeout(acompanharAnalise, 2000);
+  } catch (e) {
+    if (/não encontrada/.test(e.message)) {  // server restarted: the run is gone, keep what was analysed
+      acervo.analise.status = 'cancelled';
+      desenharAnalise();
+      mensagem($('#ac-enviar-msg'), 'A análise foi interrompida (servidor reiniciado). Os itens já analisados continuam aqui.', true);
+    } else {
+      acervo.timer = setTimeout(acompanharAnalise, 3000);  // offline for a moment (phone in background)
+    }
+  }
+}
+
+$('#ac-btn-analisar').addEventListener('click', async () => {
+  const arquivos = acervo.resultados.filter(r => acervo.selecionados.has(r.id)).flatMap(r => arquivosEscolhidos(r).map(f => ({
+    kind: r.kind, title: r.title, year: r.year, file_id: f.file_id, season: f.season, path: f.path,
+    local_path: f.local_path, size: f.size, release_group: f.release_group,
+    ...(r.kind === 'movie' ? {movie_id: r.id, tmdb_id: r.tmdb_id} : {series_id: r.id, tvdb_id: r.tvdb_id}),
+  })));
+  if (!arquivos.length) return;
+  try {
+    const {id} = await api('/api/acervo/analyze', {json: {files: arquivos}});
+    acervo.itens = arquivos.map(f => ({...f, mode: null, escolhido: null, enviar: false}));
+    $('#ac-an-corpo').innerHTML = '';
+    acervo.analise = {id, status: 'running', done: 0, total: arquivos.length};
+    $('#ac-analise-bloco').hidden = false;
+    $('#ac-enviar-msg').textContent = '';
+    desenharAnalise();
+    $('#ac-analise-bloco').scrollIntoView({behavior: 'smooth'});
+    acervo.timer = setTimeout(acompanharAnalise, 1000);
+  } catch (e) { mensagem($('#ac-msg'), e.message, true); }
+});
+$('#ac-btn-cancelar').addEventListener('click', async () => {
+  try { await api('/api/acervo/analyze/' + acervo.analise.id + '/cancel', {method: 'POST'}); } catch (e) { /* já terminou */ }
+  acompanharAnalise();
+});
+$('#ac-an-corpo').addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.dataset.modo !== undefined) {
+    const i = acervo.itens[Number(t.dataset.modo)];
+    i.escolhido = t.value; i.enviar = t.value !== 'skip';
+  } else if (t.dataset.enviar !== undefined) {
+    acervo.itens[Number(t.dataset.enviar)].enviar = t.checked;
+  }
+  desenharAnalise();
+});
+$('#ac-an-todos').addEventListener('change', ev => {
+  acervo.itens.forEach(i => { if (i.mode && !i.error) i.enviar = ev.target.checked && i.escolhido !== 'skip'; });
+  desenharAnalise();
+});
+$('#ac-btn-enviar').addEventListener('click', async () => {
+  const itens = acervo.itens.filter(i => i.enviar && i.escolhido !== 'skip').map(i => ({...i, mode: i.escolhido}));
+  const ignorar = $('#ac-ignorar-janela').checked;
+  if (ignorar && !confirm(`${itens.length} arquivo(s) serão convertidos mesmo fora da janela de horário. Continuar?`)) return;
+  try {
+    const r = await api('/api/acervo/enqueue', {json: {items: itens, ignore_window: ignorar}});
+    const semNumero = (r.unresolved || []).length;
+    mensagem($('#ac-enviar-msg'), `${r.added} enviado(s) para a fila` +
+      (r.skipped_existing ? `, ${r.skipped_existing} já estavam na fila (ou com outro item pendente do mesmo episódio)` : '') +
+      (semNumero ? `, ${semNumero} sem número de episódio no Sonarr (não enviados: ${(r.unresolved || []).map(u => nomeArquivo(u.path)).join(', ')})` : '') + '.',
+      semNumero > 0 && !r.added);
+    atualizarVisaoGeral();
+  } catch (e) { mensagem($('#ac-enviar-msg'), e.message, true); }
+});
+
+$('#ac-catalogo').addEventListener('change', () => carregarRaizes());
+$('#ac-btn-buscar').addEventListener('click', buscarAcervo);
+$('#ac-titulo').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !$('#ac-btn-buscar').disabled) buscarAcervo(); });
+$('#ac-btn-salvar-busca').addEventListener('click', async () => {
+  const nome = prompt('Nome da busca:');
+  if (!nome || !nome.trim()) return;
+  try { await api('/api/acervo/searches', {json: {name: nome.trim(), filters: filtrosAcervo()}}); mensagem($('#ac-msg'), 'Busca salva.'); carregarBuscasSalvas(); }
+  catch (e) { mensagem($('#ac-msg'), e.message, true); }
+});
+$('#ac-btn-abrir').addEventListener('click', async () => {
+  const b = (acervo.buscas || []).find(x => x.id === $('#ac-buscas').value);
+  if (!b) return;
+  const f = b.filters || {};
+  $('#ac-catalogo').value = f.catalog === 'radarr' ? 'radarr' : 'sonarr';
+  $('#ac-min').value = f.min_gb ?? 0; $('#ac-max').value = f.max_gb ?? 0;
+  $('#ac-esconder').checked = f.hide_optimized !== false;
+  $('#ac-cf').value = f.custom_format || ''; $('#ac-leg').value = f.subtitle_lang || '';
+  $('#ac-titulo').value = f.title || '';
+  await carregarRaizes(f.root || '');
+  buscarAcervo();
+});
+$('#ac-btn-apagar-busca').addEventListener('click', async () => {
+  const id = $('#ac-buscas').value;
+  if (!id || !confirm('Apagar esta busca salva?')) return;
+  try { await api('/api/acervo/searches/' + encodeURIComponent(id), {method: 'DELETE'}); carregarBuscasSalvas(); }
+  catch (e) { mensagem($('#ac-msg'), e.message, true); }
+});
+let acervoIniciado = false;
+aoAbrirAba.acervo = () => {
+  if (acervoIniciado) return;
+  acervoIniciado = true;
+  restaurarAcervo();
+  carregarRaizes(acervo.raizGuardada || ''); carregarBuscasSalvas();
+};
+
+// ── aba Histórico ────────────────────────────────────────────────
+const historico = {pagina: 1, porPagina: 50, total: 0, timer: null};
+const ETAPA_CURTA = {download: '↓', convert: 'conv', validate: 'valid', upload: '↑'};
+
+// Each stage plus their sum (the episode's own time; its upload overlaps the next episode in a batch).
+function temposHistorico(t) {
+  if (!t) return '';
+  const etapas = Object.keys(ETAPA_CURTA).filter(k => t[k] != null);
+  if (!etapas.length) return '';
+  const total = etapas.reduce((soma, k) => soma + Number(t[k] || 0), 0);
+  const partes = etapas.map(k => `${ETAPA_CURTA[k]} ${duracao(t[k])}`).join(' · ');
+  return `<strong class="tempo-total" title="Total: soma das etapas">${duracao(total)}</strong> = ${partes}`;
+}
+
+function tituloHistorico(i) {
+  if (i.kind === 'movie') return `${i.title || i.series || '?'}${i.year ? ' (' + i.year + ')' : ''}`;
+  const s = String(i.season ?? 0).padStart(2, '0'), e = String(i.episode ?? 0).padStart(2, '0');
+  return `${i.series || '?'} S${s}E${e}`;
+}
+
+function validacaoHistorico(i) {
+  if (i.status !== 'success') return `<span class="erro-texto">${esc(i.error || 'falhou')}</span>`;
+  const v = i.validation;
+  if (!v) return '<span class="muted">–</span>';
+  const checagens = Object.entries(v.checks || {}).map(([k, ok]) => `${k}: ${ok ? 'ok' : 'falhou'}`).join(', ');
+  if (v.ok === false) return `<span class="erro-texto" title="${esc(checagens)}">${esc(v.reason || 'reprovada')}</span>`;
+  return `<span class="ok-texto" title="${esc(checagens)}">ok</span>`;
+}
+
+async function carregarHistorico() {
+  const params = new URLSearchParams({page: historico.pagina, per_page: historico.porPagina});
+  if ($('#hist-tipo').value) params.set('kind', $('#hist-tipo').value);
+  if ($('#hist-status').value) params.set('status', $('#hist-status').value);
+  if ($('#hist-busca').value.trim()) params.set('q', $('#hist-busca').value.trim());
+  let dados;
+  try { dados = await api('/api/history?' + params.toString()); } catch (e) { $('#hist-resumo').textContent = e.message; return; }
+  historico.total = dados.total;
+  const paginas = Math.max(1, Math.ceil(dados.total / historico.porPagina));
+  $('#hist-pagina').textContent = `página ${historico.pagina} de ${paginas}`;
+  $('#hist-anterior').disabled = historico.pagina <= 1;
+  $('#hist-proxima').disabled = historico.pagina >= paginas;
+  $('#hist-resumo').textContent = `${dados.total} registro(s)`;
+  $('#hist-corpo').innerHTML = (dados.items || []).map(i => {
+    const economia = i.status === 'success' && i.original_bytes ? i.original_bytes - (i.encoded_bytes || 0) : null;
+    const tempos = temposHistorico(i.timings);
+    return `<tr>
+      <td class="muted">${quando(i.encoded_at)}</td>
+      <td title="${esc(i.source || '')}">${esc(tituloHistorico(i))}</td>
+      <td>${esc(i.mode || '–')}</td>
+      <td class="num">${i.original_bytes ? gb(i.original_bytes) : '–'} → ${i.encoded_bytes ? gb(i.encoded_bytes) : '–'}</td>
+      <td class="num">${economia === null ? '–' : economia < 0 ? `<span class="muted">cresceu ${gb(-economia)}</span>`
+        : `${gb(economia)} (${Math.round(economia / i.original_bytes * 100)}%)`}</td>
+      <td class="muted">${tempos || '–'}</td>
+      <td>${validacaoHistorico(i)}</td>
+      <td>${i.job_id ? `<button class="pequeno" data-log-job="${esc(i.job_id)}" data-arquivo="${esc(nomeArquivo(i.source))}">Log</button>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="muted">Nenhum registro.</td></tr>';
+}
+
+async function carregarTempoPorModo() {
+  try {
+    const dados = await api('/api/history/stats?days=30');
+    $('#hist-modos').innerHTML = (dados.by_mode || []).map(m => `<tr>
+      <td>${m.mode === '?' ? '<span class="muted">sem registro (antigos)</span>' : esc(m.mode)}</td><td class="num">${esc(m.files)}</td><td class="num">${duracao(m.avg_convert_s)}</td>
+      <td class="num">${duracao(m.avg_total_s)}</td><td class="num">${gb(m.saved_bytes)}</td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">Sem conversões nos últimos 30 dias.</td></tr>';
+  } catch (e) { $('#hist-modos').innerHTML = `<tr><td colspan="5" class="erro-texto">${esc(e.message)}</td></tr>`; }
+}
+
+$('#hist-corpo').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-log-job]');
+  if (b) abrirLogJob(b.dataset.logJob, b.dataset.arquivo, b.closest('tr').cells[1].textContent);
+});
+$('#hist-anterior').addEventListener('click', () => { historico.pagina--; carregarHistorico(); });
+$('#hist-proxima').addEventListener('click', () => { historico.pagina++; carregarHistorico(); });
+$('#hist-tipo').addEventListener('change', () => { historico.pagina = 1; carregarHistorico(); });
+$('#hist-status').addEventListener('change', () => { historico.pagina = 1; carregarHistorico(); });
+$('#hist-busca').addEventListener('input', () => {
+  clearTimeout(historico.timer);
+  historico.timer = setTimeout(() => { historico.pagina = 1; carregarHistorico(); }, 400);
+});
+aoAbrirAba.historico = () => { carregarHistorico(); carregarTempoPorModo(); };
+
+
+// ── janela de log (fila e histórico) ─────────────────────────────
+function abrirJanelaLog(titulo) {
+  fecharJanelaLog();
+  const fundo = document.createElement('div');
+  fundo.className = 'modal-fundo'; fundo.id = 'janela-log';
+  fundo.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
+    <div class="bloco-topo" style="margin:0"><div><h2 class="titulo">${esc(titulo)}</h2><p class="descricao" id="janela-log-resumo">Carregando…</p></div>
+      <button id="janela-log-fechar">Fechar</button></div>
+    <div class="log" id="janela-log-texto"></div></div>`;
+  fundo.addEventListener('click', ev => { if (ev.target === fundo) fecharJanelaLog(); });
+  document.body.appendChild(fundo);
+  $('#janela-log-fechar').addEventListener('click', fecharJanelaLog);
+  return fundo;
+}
+function fecharJanelaLog() { const j = $('#janela-log'); if (j) j.remove(); }
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') fecharJanelaLog(); });
+
+function escreverLog(caixa, texto, destaque) {
+  caixa.innerHTML = '';
+  let primeiro = null;
+  String(texto || '').split('\n').forEach(linha => {
+    const div = document.createElement('div');
+    div.textContent = linha;
+    if (destaque && linha.includes(destaque)) { div.className = 'destaque'; primeiro = primeiro || div; }
+    if (/\[erro\]|falhou|failed|Traceback|Error/i.test(linha)) div.classList.add('erro');
+    caixa.appendChild(div);
+  });
+  if (primeiro) primeiro.scrollIntoView({block: 'center'}); else caixa.scrollTop = caixa.scrollHeight;
+}
+
+async function abrirLogJob(jobId, arquivo, titulo) {
+  abrirJanelaLog('Log · ' + (titulo || arquivo || jobId));
+  try {
+    const r = await api('/api/logs/job/' + encodeURIComponent(jobId));
+    if (!r.found) { $('#janela-log-resumo').textContent = r.message; return; }
+    $('#janela-log-resumo').textContent = `Conversão ${jobId}` + (r.truncated ? ' · mostrando só o final' : '') +
+      (arquivo ? ` · linhas de ${arquivo} destacadas` : '');
+    escreverLog($('#janela-log-texto'), r.text, arquivo);
+  } catch (e) { $('#janela-log-resumo').textContent = e.message; }
+}
+
+async function abrirLogItem(itemId) {
+  abrirJanelaLog('Log do item');
+  try {
+    const r = await api('/api/auto/queue/' + encodeURIComponent(itemId) + '/log');
+    $('.modal .titulo').textContent = 'Log · ' + r.label;
+    const partes = [];
+    if (r.error) partes.push('ERRO: ' + r.error);
+    if (r.note) partes.push('Observação: ' + r.note);
+    partes.push('', '── Automação (linhas sobre este item) ──', ...(r.automation.length ? r.automation : ['(nenhuma linha encontrada)']));
+    partes.push('', '── Conversão ──');
+    if (!r.job) partes.push('(este item ainda não passou por uma conversão)');
+    else if (!r.job.found) partes.push(r.job.message);
+    else partes.push(...(r.job.truncated ? ['(mostrando só o final)'] : []), r.job.text);
+    $('#janela-log-resumo').textContent = `Status: ${STATUS_PT[r.status] || r.status}`;
+    escreverLog($('#janela-log-texto'), partes.join('\n'), r.label);
+  } catch (e) { $('#janela-log-resumo').textContent = e.message; }
+}
+
+// ── início ───────────────────────────────────────────────────────
+atualizarVisaoGeral();
+carregarFila();
+// ── Atualizações do SMA (sickbeard/sma_manager.py) ──
+let smaTimer = null;
+async function atualizarSma() {
+  let d;
+  try { d = await api('/api/sma/status'); } catch (_) { return; }
+  const aviso = document.getElementById('aviso-sma');
+  const st = d.status || {};
+  const btn = document.getElementById('sma-atualizar');
+  const texto = document.getElementById('sma-texto');
+  const logEl = document.getElementById('sma-log');
+  const fechado = localStorage.getItem('mm-sma-fechado');
+  const chave = (st.upstream && st.upstream.sha) || '';
+  aviso.classList.remove('ok', 'erro');
+  let mostrar = false;
+  if (d.updating) {
+    mostrar = true;
+    texto.textContent = 'atualizando… as conversões ficam bloqueadas até terminar.';
+  } else if (d.result) {
+    mostrar = !fechado || fechado !== 'resultado:' + (d.result.commit || '');
+    if (d.result.ok) { aviso.classList.add('ok'); texto.textContent = d.result.changed === false ? 'já está na versão mais nova.' : `atualizado para ${String(d.result.commit || '').slice(0, 7)}; testes ok.`; }
+    else { aviso.classList.add('erro'); texto.textContent = `a atualização falhou (${d.result.error || 'erro'})` + (d.result.rolled_back ? '; a versão anterior foi restaurada.' : '.'); }
+  } else if (st.error) {
+    mostrar = fechado !== 'erro';
+    aviso.classList.add('erro');
+    texto.textContent = 'não foi possível verificar atualizações: ' + st.error;
+  } else if (st.behind > 0) {
+    mostrar = fechado !== chave;
+    texto.textContent = `${st.behind} atualização(ões) disponível(is) no repositório oficial (instalado: ${st.installed.short}, de ${String(st.installed.date).slice(0, 10)}). Nossas customizações são reaplicadas e testadas; se algo falhar, volta sozinho.`;
+  }
+  btn.hidden = !(st.behind > 0) || d.updating;
+  document.getElementById('sma-ver').hidden = !(st.commits && st.commits.length) || d.updating;
+  document.getElementById('sma-commits').innerHTML = (st.commits || []).map(c =>
+    `<li><code>${esc(c.sha.slice(0, 7))}</code> ${esc(String(c.date).slice(0, 10))} — ${esc(c.subject)}</li>`).join('');
+  if (d.log && d.log.length) { logEl.hidden = false; logEl.textContent = d.log.join('\n'); logEl.scrollTop = logEl.scrollHeight; }
+  aviso.hidden = !mostrar;
+  clearTimeout(smaTimer);
+  smaTimer = setTimeout(atualizarSma, d.updating || d.checking ? 3000 : 60000);
+}
+document.getElementById('sma-ver').addEventListener('click', () => {
+  const det = document.getElementById('sma-detalhe');
+  det.hidden = !det.hidden;
+});
+document.getElementById('sma-fechar').addEventListener('click', async () => {
+  const d = await api('/api/sma/status').catch(() => ({}));
+  const st = d.status || {};
+  localStorage.setItem('mm-sma-fechado', d.result ? 'resultado:' + (d.result.commit || '') : st.error ? 'erro' : ((st.upstream && st.upstream.sha) || ''));
+  document.getElementById('aviso-sma').hidden = true;
+});
+document.getElementById('sma-atualizar').addEventListener('click', async () => {
+  if (!confirm('Atualizar o SMA agora?\n\nNovas conversões ficam bloqueadas durante a atualização (1–2 min). Nossas customizações são reaplicadas e testadas; se algo falhar, a versão anterior volta sozinha.')) return;
+  try {
+    await api('/api/sma/update', {json: {}});
+    document.getElementById('sma-detalhe').hidden = false;
+  } catch (e) { alert('Não foi possível atualizar: ' + e.message); }
+  atualizarSma();
+});
+atualizarSma();
+
+setInterval(atualizarVisaoGeral, 10000);
+setInterval(carregarFila, 15000);
+setInterval(desenharEtapas, 5000);
+abrirAba(localStorage.getItem('mm-aba') || 'automacao');
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+{
+ "items": [
+  {
+   "id": "e1",
+   "kind": "episode",
+   "series_id": 7,
+   "tvdb_id": 1,
+   "series_title": "Andor",
+   "season": 2,
+   "episode": 1,
+   "episode_file_id": 1,
+   "sonarr_path": "/m/Andor/S02E01.mkv",
+   "local_path": "Y:\\N\\Andor\\S02E01.mkv",
+   "release_group": "NTb",
+   "status": "done",
+   "available_at": 1,
+   "created_at": 1,
+   "updated_at": 2,
+   "attempts": 0,
+   "mode": "full",
+   "output": "Y:\\N\\Andor\\x-FeliX.mkv",
+   "finished_at": 3
+  },
+  {
+   "id": "m1",
+   "kind": "movie",
+   "movie_id": 603,
+   "tmdb_id": 603,
+   "imdb_id": null,
+   "title": "The Matrix",
+   "year": 1999,
+   "movie_file_id": 5,
+   "sonarr_path": "/m/F/M.mkv",
+   "local_path": "Y:\\N\\F\\M.mkv",
+   "status": "pending",
+   "available_at": 5,
+   "created_at": 5,
+   "attempts": 0
+  },
+  {
+   "id": "old",
+   "series_id": 8,
+   "series_title": "Legado",
+   "season": 1,
+   "episode": 2,
+   "local_path": "Y:\\N\\L\\S01E02.mkv",
+   "status": "failed",
+   "created_at": 0,
+   "error": "x"
+  },
+  {
+   "id": "c1",
+   "kind": "episode",
+   "series_id": 9,
+   "series_title": "Rodando",
+   "season": 1,
+   "episode": 1,
+   "local_path": "Y:\\N\\R\\S01E01.mkv",
+   "status": "converting",
+   "job_id": "j",
+   "created_at": 9,
+   "available_at": 9
+  }
+ ]
+}

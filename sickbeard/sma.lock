@@ -1,0 +1,6 @@
+# Versão do SMA testada com este repositório (sickbeard/sma_manager.py install usa este commit).
+# Atualize com: python sickbeard/sma_manager.py update --pin
+[sma]
+repo = https://github.com/mdhiggins/sickbeard_mp4_automator.git
+branch = master
+commit = e3db46613bba5724ab298b64a9214f6f6ae863b1

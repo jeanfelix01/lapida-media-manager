@@ -1,0 +1,16 @@
+diff --git a/resources/mediaprocessor.py b/resources/mediaprocessor.py
+index 80e88a5..36a4994 100644
+--- a/resources/mediaprocessor.py
++++ b/resources/mediaprocessor.py
+@@ -1300,7 +1300,10 @@ class MediaProcessor:
+             if image_based and self.settings.embedimgsubs and self.settings.scodec_image and len(self.settings.scodec_image) > 0:
+                 scodec = self.settings.scodec_image[0]
+             elif not image_based and self.settings.embedsubs and self.settings.scodec and len(self.settings.scodec) > 0:
+-                scodec = self.settings.scodec[0]
++                # media-manager: copy a text subtitle already in an accepted codec (an .srt is "subrip"). Encoding
++                # srt -> srt made ffmpeg 9.0.1 cut the audio short when muxing (Clayface, War of the Worlds 2026-12).
++                ext_codec = getattr(external_sub.subtitle[0], 'codec', None)
++                scodec = 'copy' if ext_codec and ext_codec in self.settings.scodec else self.settings.scodec[0]
+ 
+             if not scodec:
+                 self.log.info("Skipping external subtitle file %s, no appropriate codecs found or embed disabled." % (os.path.basename(external_sub.path)))

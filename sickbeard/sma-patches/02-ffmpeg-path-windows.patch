@@ -1,0 +1,28 @@
+diff --git a/converter/ffmpeg.py b/converter/ffmpeg.py
+index b7adbe5..024e335 100644
+--- a/converter/ffmpeg.py
++++ b/converter/ffmpeg.py
+@@ -468,6 +468,11 @@ class FFMpeg(object):
+         """
+ 
+         def which(name):
++            # shutil.which honours PATHEXT, so a bare "ffmpeg" finds ffmpeg.exe on Windows.
++            import shutil
++            found = shutil.which(name)
++            if found:
++                return found
+             path = os.environ.get('PATH', os.defpath)
+             for d in path.split(os.pathsep):
+                 fpath = os.path.join(d, name)
+@@ -481,9 +486,9 @@ class FFMpeg(object):
+         if ffprobe_path is None:
+             ffprobe_path = 'ffprobe'
+ 
+-        if '/' not in ffmpeg_path:
++        if '/' not in ffmpeg_path and '\\' not in ffmpeg_path:
+             ffmpeg_path = which(ffmpeg_path) or ffmpeg_path
+-        if '/' not in ffprobe_path:
++        if '/' not in ffprobe_path and '\\' not in ffprobe_path:
+             ffprobe_path = which(ffprobe_path) or ffprobe_path
+ 
+         self.ffmpeg_path = ffmpeg_path

@@ -1,0 +1,17 @@
+# Verificações antes de cada commit (https://pre-commit.com).
+# Instale uma vez:  pipx install pre-commit   (ou: brew install pre-commit)
+#                   pre-commit install
+# O gitleaks bloqueia o commit se encontrar chave, token ou senha nos arquivos.
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: forbid-new-submodules
