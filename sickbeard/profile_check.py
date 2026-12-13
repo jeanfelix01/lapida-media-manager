@@ -14,9 +14,9 @@ import argparse
 import configparser
 import shutil
 import sys
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 BASE_DIR = Path(__file__).resolve().parent
 STANDARD_INI = BASE_DIR / "sma-h264" / "padrao.ini"
@@ -26,8 +26,9 @@ CONFIG_DIR = BASE_DIR / "sma-h264" / "config"
 CONTAINS = {("Audio", "languages"), ("Subtitle", "languages")}
 
 
-@dataclass(frozen=True)
-class Divergence:
+class Divergence(NamedTuple):
+    # NamedTuple, não @dataclass: a dataclass procura o módulo em sys.modules e o painel
+    # (versões até o #9) carrega este arquivo só pelo caminho (#9).
     section: str
     key: str
     expected: str
