@@ -163,6 +163,15 @@
     </div>
   </section>
 
+  <section class="aviso-sma erro" id="aviso-perfis" aria-live="polite" hidden>
+    <div><strong>Perfis</strong> · <span id="perfis-texto"></span></div>
+    <div class="linha-acoes">
+      <button class="pequeno" id="perfis-ver">Ver diferenças</button>
+      <button class="pequeno" id="perfis-corrigir" title="Ajusta só as chaves fora do padrão; guarda backup em sma-h264/config/_backup_padrao">Corrigir</button>
+    </div>
+    <div class="detalhe-sma" id="perfis-detalhe" hidden><ul id="perfis-lista"></ul></div>
+  </section>
+
   <section class="kpis" aria-label="Indicadores">
     <div class="kpi"><div class="kpi-rotulo">Economizado</div><div class="kpi-valor" id="kpi-economia">–</div><div class="kpi-detalhe" id="kpi-economia-30">–</div><div class="kpi-detalhe kpi-ferramentas" id="kpi-economia-ferramentas"></div></div>
     <div class="kpi"><div class="kpi-rotulo">Convertidos</div><div class="kpi-valor" id="kpi-convertidos">–</div><div class="kpi-detalhe" id="kpi-convertidos-30">–</div><div class="kpi-detalhe kpi-ferramentas" id="kpi-convertidos-ferramentas"></div></div>
@@ -1586,6 +1595,32 @@ async function abrirLogItem(itemId) {
 // ── início ───────────────────────────────────────────────────────
 atualizarVisaoGeral();
 carregarFila();
+// ── Checkup dos perfis contra sma-h264/padrao.ini (sickbeard/profile_check.py, #8) ──
+function mostrarPerfis(d) {
+  const aviso = document.getElementById('aviso-perfis');
+  const nomes = Object.keys(d.profiles || {});
+  if (d.ok) { aviso.hidden = true; return; }
+  document.getElementById('perfis-texto').textContent = d.error
+    ? 'não foi possível conferir os perfis: ' + d.error
+    : `${nomes.length} perfil(is) fora do padrão (${nomes.join(', ')}). Uma conversão com eles para antes de começar.`;
+  document.getElementById('perfis-lista').innerHTML = nomes.map(n =>
+    `<li><code>${esc(n)}</code><ul>${d.profiles[n].map(x => `<li>${esc(x)}</li>`).join('')}</ul></li>`).join('');
+  document.getElementById('perfis-corrigir').hidden = !!d.error;
+  aviso.hidden = false;
+}
+async function conferirPerfis() {
+  try { mostrarPerfis(await api('/api/profiles/check')); } catch (_) {}
+}
+document.getElementById('perfis-ver').addEventListener('click', () => {
+  const det = document.getElementById('perfis-detalhe');
+  det.hidden = !det.hidden;
+});
+document.getElementById('perfis-corrigir').addEventListener('click', async () => {
+  if (!confirm('Ajustar os perfis para o padrão?\n\nSó as chaves fora do padrão mudam; cada arquivo ganha um backup em sma-h264/config/_backup_padrao.')) return;
+  try { mostrarPerfis(await api('/api/profiles/fix', {json: {}})); } catch (e) { alert('Falhou: ' + e.message); }
+});
+conferirPerfis();
+setInterval(conferirPerfis, 300000);
 // ── Atualizações do SMA (sickbeard/sma_manager.py) ──
 let smaTimer = null;
 async function atualizarSma() {

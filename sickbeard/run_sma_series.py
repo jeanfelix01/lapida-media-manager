@@ -35,6 +35,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from modes import PARTS, compose_profile, detect_platform, mode_parts, parse_mode
+from profile_check import check_profile
 from validate_output import ValidationResult, validate
 
 
@@ -224,6 +225,11 @@ def build_parser(base_dir: Path) -> argparse.ArgumentParser:
         help="Extra manual.py args; can be used multiple times, ex: --extra '-pr --minsize 100'",
     )
     parser.add_argument(
+        "--skip-profile-check",
+        action="store_true",
+        help="Nao conferir o perfil contra sma-h264/padrao.ini antes de comecar",
+    )
+    parser.add_argument(
         "--verbose-screen",
         action="store_true",
         help="Show full SMA output on screen (default is clean mode)",
@@ -235,17 +241,24 @@ def build_parser(base_dir: Path) -> argparse.ArgumentParser:
 def resolve_mode_config(args: argparse.Namespace, composed_dir: Path | None = None) -> Path:
     """Profile for the mode: the platform's full profile (anime.ini for -anime) for full; for any
     other mode a copy of it with the parts the mode does not process set to copy."""
+    return resolve_profiles(args, composed_dir)[0]
+
+
+def resolve_profiles(args: argparse.Namespace, composed_dir: Path | None = None) -> tuple[Path, Path]:
+    """(perfil que o SMA vai usar, perfil completo de onde ele saiu). O completo é o que o
+    checkup de padrão confere: o composto zera de propósito chaves das partes copiadas."""
     mode = parse_mode(args.mode)
     parts, anime = mode_parts(mode)
     explicit = {"audio": args.config_audio, "video": args.config_video, "legendas": args.config_legendas}
     if not anime and explicit.get(mode):
-        return Path(explicit[mode]).expanduser().resolve()
+        ini = Path(explicit[mode]).expanduser().resolve()
+        return ini, ini
     full_ini = _full_profile(args, anime)
     if len(parts) == len(PARTS):
-        return full_ini
+        return full_ini, full_ini
     out_dir = composed_dir or Path(tempfile.gettempdir()) / "mm-profiles"
     name = full_ini.stem.removeprefix("autoProcess.").removeprefix("autoProcess")
-    return compose_profile(full_ini, mode, out_dir / f"autoProcess.{name or 'base'}.{mode}.ini").resolve()
+    return compose_profile(full_ini, mode, out_dir / f"autoProcess.{name or 'base'}.{mode}.ini").resolve(), full_ini
 
 
 def _full_profile(args: argparse.Namespace, anime: bool) -> Path:
@@ -1976,7 +1989,7 @@ def main() -> int:
         args.recursive = bool(cfg.get("recursive", False))
 
     sma_root = Path(args.sma_root).expanduser().resolve()
-    config_file = resolve_mode_config(args)
+    config_file, full_profile = resolve_profiles(args)
     if args.python:
         python_bin = Path(args.python).expanduser().resolve()
     else:
@@ -1989,6 +2002,16 @@ def main() -> int:
     if not config_file.is_file():
         print(f"Erro: config nao encontrado: {config_file}")
         return 1
+    # Checkup de padrão (#8): um perfil fora do padrão só seria descoberto na validação, depois
+    # de baixar e converter tudo. Melhor parar agora, antes de gastar horas.
+    if not args.skip_profile_check:
+        divergences = check_profile(full_profile)
+        if divergences:
+            print(f"Erro: perfil fora do padrao: {full_profile.name} (sma-h264/padrao.ini)", flush=True)
+            for div in divergences:
+                print(f"  - {div.describe()}", flush=True)
+            print("Corrija com: python sickbeard/profile_check.py --fix", flush=True)
+            return 1
     if not python_bin.is_file():
         print(f"Erro: python nao encontrado: {python_bin}")
         return 1

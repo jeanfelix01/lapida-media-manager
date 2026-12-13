@@ -2942,6 +2942,40 @@ def api_sma_update():
     return jsonify({"ok": True})
 
 
+def _profile_check_module():
+    """sickbeard/profile_check.py (checkup dos perfis contra sma-h264/padrao.ini, #8), lido a
+    cada chamada para valer logo depois de um deploy."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("mm_profile_check", SICKBEARD_DIR / "profile_check.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _profiles_snapshot(pc) -> dict:
+    result = pc.check_dir(PROFILES_DIR)
+    return {"ok": not result, "profiles": {name: [d.describe() for d in divs] for name, divs in result.items()}}
+
+
+@app.route("/api/profiles/check")
+def api_profiles_check():
+    try:
+        return jsonify(_profiles_snapshot(_profile_check_module()))
+    except Exception as exc:  # padrão ausente ou ilegível: avisa em vez de quebrar o painel
+        return jsonify({"ok": False, "error": str(exc), "profiles": {}})
+
+
+@app.route("/api/profiles/fix", methods=["POST"])
+def api_profiles_fix():
+    pc = _profile_check_module()
+    backups = []
+    for name, divs in pc.check_dir(PROFILES_DIR).items():
+        backups.append(str(pc.fix_profile(PROFILES_DIR / name, divs)))
+    snap = _profiles_snapshot(pc)
+    snap["backups"] = backups
+    return jsonify(snap)
+
+
 @app.route("/api/instance")
 def api_instance():
     return jsonify({"name": instance_name()})

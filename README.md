@@ -229,6 +229,14 @@ Anime usa `autoProcess.anime.ini`. Os modos parciais (`video`, `legendas`...) n�
 
 Os perfis podem ser editados em **Configurações → Perfis do conversor**. Lembre que eles são versionados: mudança local aparece no `git status`.
 
+**Padrão dos perfis.** Todo perfil segue `sickbeard/sma-h264/padrao.ini`: idiomas, legendas (inclusive as de imagem, `dvd_subtitle`/`hdmv_pgs_subtitle`), áudio, metadados e saída. Só ficam livres o que é da plataforma (codec, crf, bitrate, preset) e da máquina (caminho do ffmpeg, hwaccel). As atualizações não sobrescrevem os perfis de uma instalação, então um perfil antigo pode ficar fora do padrão; por isso:
+
+- `python sickbeard/profile_check.py` confere todos (`--fix` corrige só as chaves divergentes, com backup em `sma-h264/config/_backup_padrao`);
+- o runner confere o perfil antes de baixar o arquivo e para com a lista de diferenças (`--skip-profile-check` desliga);
+- o painel mostra a faixa **Perfis** com as diferenças e o botão **Corrigir**.
+
+Mudou o padrão de propósito? Edite o `padrao.ini` e os perfis juntos: um teste exige que os perfis do repositório sigam o padrão.
+
 ## Validação: por que é seguro apagar o original
 
 Antes de substituir o original, o arquivo convertido precisa passar em todos estes testes:
