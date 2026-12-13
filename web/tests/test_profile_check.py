@@ -143,3 +143,35 @@ class RunnerRefusesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PanelEndpointTests(unittest.TestCase):
+    """/api/profiles/check e /fix no painel (#9: o módulo carregado pelo caminho quebrava a dataclass)."""
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from apptest import webapp
+        self.webapp = webapp
+        self.client = webapp.app.test_client()
+        self.tmp = Path(tempfile.mkdtemp())
+        text = REPO_PROFILE.read_text(encoding="utf-8")
+        (self.tmp / "autoProcess.qsv.fast.ini").write_text(text, encoding="utf-8")
+        (self.tmp / "autoProcess.cpu.ini").write_text(_old_cpu_profile(text), encoding="utf-8")
+        patch = mock.patch.object(webapp, "PROFILES_DIR", self.tmp)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_check_lists_divergent_profile(self):
+        d = self.client.get("/api/profiles/check").get_json()
+        self.assertNotIn("error", d)
+        self.assertFalse(d["ok"])
+        self.assertEqual(list(d["profiles"]), ["autoProcess.cpu.ini"])
+        self.assertTrue(any("embed-image-subs" in x for x in d["profiles"]["autoProcess.cpu.ini"]))
+
+    def test_fix_standardizes(self):
+        d = self.client.post("/api/profiles/fix", json={}).get_json()
+        self.assertTrue(d["ok"], d)
+        self.assertEqual(len(d["backups"]), 1)
+        self.assertTrue(self.client.get("/api/profiles/check").get_json()["ok"])
