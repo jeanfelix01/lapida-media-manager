@@ -1018,6 +1018,7 @@ def run_one(
                     print(tagged)
 
             exit_code = proc.wait()
+            proc.stdout.close()
             if progress_active:
                 print("")
 
