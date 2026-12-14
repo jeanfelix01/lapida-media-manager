@@ -452,6 +452,16 @@ def has_internal_failure(lines: list[str]) -> bool:
     return False
 
 
+# Intel QSV encoder errors that come and go: the same file fails at a different point each time, or
+# converts fine when run again (seen on sources with closed captions in the video, issue #10).
+QSV_TRANSIENT_RE = re.compile(r"_qsv @ [^\]]*\].*(device failed|Invalid FrameType)", re.IGNORECASE)
+QSV_RETRIES = 1
+
+
+def is_transient_encoder_failure(lines: list[str]) -> bool:
+    return any(QSV_TRANSIENT_RE.search(line) for line in lines)
+
+
 def is_important_screen_line(line: str) -> bool:
     return any(pattern in line for pattern in IMPORTANT_SCREEN_PATTERNS)
 
@@ -962,54 +972,68 @@ def run_one(
         for line in header:
             lf.write(f"{line}\n")
 
-        before_outputs = list_video_files(output_dir)
+        attempt = 0
+        while True:
+            attempt += 1
+            before_outputs = list_video_files(output_dir)
 
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            bufsize=1,
-            env=env,
-            cwd=str(sma_root),
-        )
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                env=env,
+                cwd=str(sma_root),
+            )
 
-        internal_lines: list[str] = []
-        progress_active = False
-        last_progress: str | None = None
+            internal_lines: list[str] = []
+            progress_active = False
+            last_progress: str | None = None
 
-        assert proc.stdout is not None
-        for raw_line in proc.stdout:
-            raw_line = raw_line.rstrip("\n")
-            tagged = f"[{ts()}] {raw_line}"
-            lf.write(f"{tagged}\n")
-            internal_lines.append(raw_line)
+            assert proc.stdout is not None
+            for raw_line in proc.stdout:
+                raw_line = raw_line.rstrip("\n")
+                tagged = f"[{ts()}] {raw_line}"
+                lf.write(f"{tagged}\n")
+                internal_lines.append(raw_line)
 
-            if clean_console:
-                stripped = raw_line.strip()
-                progress_match = PROGRESS_RE.match(stripped)
-                if progress_match:
-                    current = progress_match.group(1)
-                    if current != last_progress:
-                        print(f"\r[{ts()}] Progresso: {current}%", end="", flush=True)
-                        progress_active = True
-                        last_progress = current
-                    continue
+                if clean_console:
+                    stripped = raw_line.strip()
+                    progress_match = PROGRESS_RE.match(stripped)
+                    if progress_match:
+                        current = progress_match.group(1)
+                        if current != last_progress:
+                            print(f"\r[{ts()}] Progresso: {current}%", end="", flush=True)
+                            progress_active = True
+                            last_progress = current
+                        continue
 
-                if is_important_screen_line(raw_line):
-                    if progress_active:
-                        print("")
-                        progress_active = False
+                    if is_important_screen_line(raw_line):
+                        if progress_active:
+                            print("")
+                            progress_active = False
+                        print(tagged)
+                else:
                     print(tagged)
-            else:
-                print(tagged)
 
-        exit_code = proc.wait()
-        if progress_active:
-            print("")
+            exit_code = proc.wait()
+            if progress_active:
+                print("")
 
-        if exit_code == 0 and has_internal_failure(internal_lines):
-            exit_code = 2
+            if exit_code == 0 and has_internal_failure(internal_lines):
+                exit_code = 2
+
+            # SMA puts the input back after an ffmpeg error, so the same command can run again
+            # without downloading anything.
+            if (exit_code != 0 and attempt <= QSV_RETRIES and not options_only
+                    and is_transient_encoder_failure(internal_lines) and process_input.exists()):
+                retry_msg = (f"[{ts()}] Falha intermitente do encoder QSV; convertendo o mesmo arquivo "
+                             f"de novo (tentativa {attempt + 1} de {QSV_RETRIES + 1})")
+                print(retry_msg)
+                lf.write(f"{retry_msg}\n")
+                continue
+            break
 
         elapsed = int(max(time.time() - start_ts, 0))
         trailer = [
