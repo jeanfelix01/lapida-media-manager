@@ -35,6 +35,9 @@
   .kpi-rotulo { color:var(--muted); font-size:11px; font-weight:650; text-transform:uppercase; letter-spacing:.1em; }
   .kpi-valor { margin-top:8px; font-size:22px; font-weight:620; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .kpi-detalhe { margin-top:4px; color:var(--muted); font-size:11px; }
+  .kpi.largo { grid-column:span 2; }
+  .kpi.largo .kpi-valor { font-size:20px; }
+  @media (max-width:800px) { .kpi.largo { grid-column:auto; } }
   .bloco { padding:16px; background:var(--painel); border:1px solid var(--borda); border-radius:var(--raio); box-shadow:0 1px 4px #0005; min-width:0; }
   .bloco-topo { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:12px; flex-wrap:wrap; }
   .titulo { margin:0 0 3px; font-size:16px; font-weight:620; }
@@ -179,7 +182,7 @@
     <div class="kpi"><div class="kpi-rotulo">Na fila</div><div class="kpi-valor" id="kpi-fila">–</div><div class="kpi-detalhe">pendentes, convertendo ou aguardando troca</div></div>
   </section>
 
-  <section class="bloco" aria-label="Acompanhamento">
+  <section class="bloco" id="bloco-acompanhamento" aria-label="Acompanhamento">
     <div class="bloco-topo">
       <div><h2 class="titulo">Acompanhamento da execução</h2><p class="descricao" id="job-resumo">Nenhuma conversão em andamento.</p></div>
       <div class="linha-acoes"><button id="btn-parar" class="perigo" disabled>Parar</button><button id="btn-log" class="pequeno">Mostrar log</button></div>
@@ -324,7 +327,22 @@
   <!-- ── Histórico ─────────────────────────────────────────────── -->
   <section id="conteudo-historico" class="conteudo-aba">
     <div class="bloco">
-      <div class="bloco-topo"><div><h2 class="titulo">Tempo por modo</h2><p class="descricao">Conversões bem-sucedidas dos últimos 30 dias.</p></div></div>
+      <div class="bloco-topo"><div><h2 class="titulo">Resumo</h2><p class="descricao">Cada original conta uma vez (vale a conversão mais recente).</p></div>
+        <select id="hist-periodo" aria-label="Período">
+          <option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option>
+          <option value="0">Todo o período</option></select></div>
+      <section class="kpis" aria-label="Resumo do período">
+        <div class="kpi largo"><div class="kpi-rotulo">Última otimização</div><div class="kpi-valor" id="res-ultima">–</div><div class="kpi-detalhe" id="res-ultima-detalhe"></div></div>
+        <div class="kpi"><div class="kpi-rotulo">Mídias otimizadas</div><div class="kpi-valor" id="res-midias">–</div><div class="kpi-detalhe">no período selecionado</div></div>
+        <div class="kpi"><div class="kpi-rotulo">Tamanho original</div><div class="kpi-valor" id="res-original">–</div><div class="kpi-detalhe" id="res-exatos">somente dados exatos</div></div>
+        <div class="kpi"><div class="kpi-rotulo">Tamanho final</div><div class="kpi-valor" id="res-final">–</div><div class="kpi-detalhe">somente dados exatos</div></div>
+        <div class="kpi"><div class="kpi-rotulo">Espaço economizado</div><div class="kpi-valor" id="res-economia">–</div><div class="kpi-detalhe">original menos final</div></div>
+        <div class="kpi"><div class="kpi-rotulo">Redução do volume</div><div class="kpi-valor" id="res-reducao">–</div><div class="kpi-detalhe">sobre o volume original</div></div>
+      </section>
+    </div>
+    <div class="bloco">
+      <div class="bloco-topo"><div><h2 class="titulo">Tempo por modo</h2><p class="descricao" id="hist-modos-descricao">Conversões bem-sucedidas no período.</p></div></div>
       <div class="tabela"><table>
         <thead><tr><th>Modo</th><th class="num">Arquivos</th><th class="num">Conversão média</th><th class="num">Total médio (baixar → enviar)</th><th class="num">Economia</th></tr></thead>
         <tbody id="hist-modos"></tbody></table></div>
@@ -448,6 +466,7 @@ const aoAbrirAba = {};
 function abrirAba(nome) {
   $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
   $$('.conteudo-aba').forEach(s => s.classList.toggle('ativa', s.id === 'conteudo-' + nome));
+  $('#bloco-acompanhamento').hidden = nome === 'historico';  // o histórico usa o espaço para os próprios dados
   localStorage.setItem('mm-aba', nome);
   if (aoAbrirAba[nome]) aoAbrirAba[nome]();
 }
@@ -1508,13 +1527,42 @@ async function carregarHistorico() {
   }).join('') || '<tr><td colspan="8" class="muted">Nenhum registro.</td></tr>';
 }
 
+function porcento(x) {
+  return x.toLocaleString('pt-BR', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '%';
+}
+
+function mostrarResumo(r) {
+  const ultima = r && r.last;
+  $('#res-ultima').textContent = ultima ? tituloHistorico(ultima) : 'Nada no período';
+  $('#res-ultima').title = ultima ? (ultima.source || '') : '';
+  if (ultima) {
+    const partes = [ultima.kind === 'movie' ? 'Radarr' : 'Sonarr', quando(ultima.encoded_at)];
+    if (ultima.mode) partes.push(ultima.mode);
+    if (ultima.original_bytes && ultima.encoded_bytes) {
+      partes.push(`${gb(ultima.original_bytes)} → ${gb(ultima.encoded_bytes)}`);
+      partes.push(porcento((ultima.encoded_bytes - ultima.original_bytes) / ultima.original_bytes * 100));
+    }
+    $('#res-ultima-detalhe').textContent = partes.join(' · ');
+  } else $('#res-ultima-detalhe').textContent = '';
+  const orig = r ? r.original_bytes : 0, fim = r ? r.encoded_bytes : 0;
+  $('#res-midias').textContent = r ? Number(r.files).toLocaleString('pt-BR') : '–';
+  $('#res-original').textContent = gb(orig);
+  $('#res-final').textContent = gb(fim);
+  $('#res-economia').textContent = gb(orig - fim);
+  $('#res-reducao').textContent = orig ? porcento((orig - fim) / orig * 100) : '–';
+}
+
 async function carregarTempoPorModo() {
+  const dias = $('#hist-periodo').value;
+  $('#hist-modos-descricao').textContent = 'Conversões bem-sucedidas ' +
+    (dias === '0' ? 'de todo o período.' : `dos últimos ${dias} dias.`);
   try {
-    const dados = await api('/api/history/stats?days=30');
+    const dados = await api('/api/history/stats?days=' + dias);
+    mostrarResumo(dados.summary);
     $('#hist-modos').innerHTML = (dados.by_mode || []).map(m => `<tr>
       <td>${m.mode === '?' ? '<span class="muted">sem registro (antigos)</span>' : esc(m.mode)}</td><td class="num">${esc(m.files)}</td><td class="num">${duracao(m.avg_convert_s)}</td>
       <td class="num">${duracao(m.avg_total_s)}</td><td class="num">${gb(m.saved_bytes)}</td></tr>`).join('')
-      || '<tr><td colspan="5" class="muted">Sem conversões nos últimos 30 dias.</td></tr>';
+      || '<tr><td colspan="5" class="muted">Sem conversões no período.</td></tr>';
   } catch (e) { $('#hist-modos').innerHTML = `<tr><td colspan="5" class="erro-texto">${esc(e.message)}</td></tr>`; }
 }
 
@@ -1529,6 +1577,11 @@ $('#hist-status').addEventListener('change', () => { historico.pagina = 1; carre
 $('#hist-busca').addEventListener('input', () => {
   clearTimeout(historico.timer);
   historico.timer = setTimeout(() => { historico.pagina = 1; carregarHistorico(); }, 400);
+});
+$('#hist-periodo').value = localStorage.getItem('mm-hist-periodo') || '30';
+$('#hist-periodo').addEventListener('change', () => {
+  localStorage.setItem('mm-hist-periodo', $('#hist-periodo').value);
+  carregarTempoPorModo();
 });
 aoAbrirAba.historico = () => { carregarHistorico(); carregarTempoPorModo(); };
 
