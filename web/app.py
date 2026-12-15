@@ -2657,11 +2657,12 @@ def api_history():
 @app.route("/api/history/stats", methods=["GET"])
 def api_history_stats():
     try:
-        days = max(1, int(request.args.get("days") or 30))
+        days = max(0, int(request.args.get("days") if request.args.get("days") is not None else 30))
     except ValueError:
         days = 30
     if store is None:
-        return jsonify({"by_mode": []})
+        return jsonify({"by_mode": [], "summary": None})
+    cut = time.time() - days * 86400 if days else 0  # 0 = whole period
     total = ("COALESCE(json_extract(timings, '$.download'), 0) + COALESCE(json_extract(timings, '$.convert'), 0) + "
              "COALESCE(json_extract(timings, '$.validate'), 0) + COALESCE(json_extract(timings, '$.upload'), 0)")
     rows = store.query(
@@ -2670,8 +2671,18 @@ def api_history_stats():
         f"CAST(ROUND(AVG(CASE WHEN timings IS NOT NULL THEN {total} END)) AS INTEGER) AS avg_total_s, "
         f"COALESCE(SUM(MAX(original_bytes - encoded_bytes, 0)), 0) AS saved_bytes "
         f"FROM job_files WHERE status = 'success' AND encoded_at >= ? GROUP BY COALESCE(mode, '?') ORDER BY files DESC",
-        (time.time() - days * 86400,))
-    return jsonify({"by_mode": rows})
+        (cut,))
+    # Same counting as the "Economizado" KPI: one conversion per input. Sizes only from rows that have both.
+    summary = store.query(
+        f"SELECT COUNT(*) AS files, "
+        f"COALESCE(SUM(CASE WHEN original_bytes > 0 AND encoded_bytes > 0 THEN original_bytes END), 0) AS original_bytes, "
+        f"COALESCE(SUM(CASE WHEN original_bytes > 0 AND encoded_bytes > 0 THEN encoded_bytes END), 0) AS encoded_bytes "
+        f"FROM ({_LATEST_CONVERSION}) WHERE encoded_at >= ?", (cut,))[0]
+    summary["saved_bytes"] = summary["original_bytes"] - summary["encoded_bytes"]
+    last = store.query("SELECT * FROM job_files WHERE status = 'success' AND encoded_at >= ? "
+                       "ORDER BY encoded_at DESC, id DESC LIMIT 1", (cut,))
+    summary["last"] = _history_item(last[0]) if last else None
+    return jsonify({"by_mode": rows, "summary": summary})
 
 
 # ── Acervo ─────────────────────────────────────────────────────────

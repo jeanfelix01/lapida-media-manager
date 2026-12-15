@@ -341,6 +341,23 @@ class OverviewHistoryTests(StoreAppBase):
         self.assertEqual((by["full"]["files"], by["full"]["avg_convert_s"], by["full"]["avg_total_s"]), (2, 150, 160))
         self.assertEqual((by["audio"]["files"], by["audio"]["saved_bytes"]), (1, 1))
 
+    def test_history_stats_summary(self):
+        self.row(1, orig=10, enc=4, age_days=60)
+        self.row(2, orig=10, enc=6, age_days=2)
+        self.row(2, orig=10, enc=5, age_days=1)        # same original converted again: only the latest counts
+        self.row(3, status="failed", age_days=1)
+        self.row(4, orig=None, enc=None, age_days=1)   # sizes unknown: counted, kept out of the sizes
+        self.row(0, kind="movie", tmdb="603", title="Matrix", orig=20, enc=10, age_days=0.5, source="/m/F/M.mkv")
+        with mock.patch.object(webapp.time, "time", return_value=self.now):
+            month = self.client.get("/api/history/stats?days=30").get_json()["summary"]
+            every = self.client.get("/api/history/stats?days=0").get_json()
+        self.assertEqual((month["files"], month["original_bytes"], month["encoded_bytes"], month["saved_bytes"]),
+                         (3, 30, 15, 15))
+        self.assertEqual(month["last"]["title"], "Matrix")
+        self.assertEqual(every["summary"]["files"], 4)
+        self.assertEqual(every["summary"]["original_bytes"], 40)
+        self.assertEqual({m["mode"]: m["files"] for m in every["by_mode"]}, {"full": 5})
+
 
 if __name__ == "__main__":
     unittest.main()
