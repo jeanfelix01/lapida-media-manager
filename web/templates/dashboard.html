@@ -175,7 +175,7 @@
     <div class="detalhe-sma" id="perfis-detalhe" hidden><ul id="perfis-lista"></ul></div>
   </section>
 
-  <section class="kpis" aria-label="Indicadores">
+  <section class="kpis" id="kpis-gerais" aria-label="Indicadores">
     <div class="kpi"><div class="kpi-rotulo">Economizado</div><div class="kpi-valor" id="kpi-economia">–</div><div class="kpi-detalhe" id="kpi-economia-30">–</div><div class="kpi-detalhe kpi-ferramentas" id="kpi-economia-ferramentas"></div></div>
     <div class="kpi"><div class="kpi-rotulo">Convertidos</div><div class="kpi-valor" id="kpi-convertidos">–</div><div class="kpi-detalhe" id="kpi-convertidos-30">–</div><div class="kpi-detalhe kpi-ferramentas" id="kpi-convertidos-ferramentas"></div></div>
     <div class="kpi"><div class="kpi-rotulo">Falhas (30 dias)</div><div class="kpi-valor" id="kpi-falhas">–</div><div class="kpi-detalhe">conversões que falharam</div></div>
@@ -466,7 +466,8 @@ const aoAbrirAba = {};
 function abrirAba(nome) {
   $$('.aba').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
   $$('.conteudo-aba').forEach(s => s.classList.toggle('ativa', s.id === 'conteudo-' + nome));
-  $('#bloco-acompanhamento').hidden = nome === 'historico';  // o histórico usa o espaço para os próprios dados
+  // o histórico usa o espaço para os próprios dados (tem resumo próprio, por período)
+  $('#bloco-acompanhamento').hidden = $('#kpis-gerais').hidden = nome === 'historico';
   localStorage.setItem('mm-aba', nome);
   if (aoAbrirAba[nome]) aoAbrirAba[nome]();
 }
