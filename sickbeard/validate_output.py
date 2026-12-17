@@ -69,6 +69,11 @@ def _duration(info: dict) -> float | None:
     return best or None
 
 
+def _lang_key(stream: dict) -> str:
+    """Language used to pair an output track with its source track; Portuguese codes count as one."""
+    return "por" if is_portuguese(stream) else str((stream.get("tags") or {}).get("language", "")).strip().casefold()
+
+
 def _stream_duration(stream: dict) -> float | None:
     """A stream's own length: ffprobe's ``duration`` or, in MKV, the ``DURATION`` tag (HH:MM:SS.fff)."""
     try:
@@ -135,12 +140,21 @@ def check_streams(src: dict, out: dict, *, mode: str, src_size: int, out_size: i
 
     # Each audio track must last as long as the movie (Clayface 2026-12-11: ffmpeg wrote both AAC tracks up to
     # 29:57 of a 1:48:54 file; the container duration comes from the video, so the check above passed).
-    src_audio = [d for d in (_stream_duration(s) for s in _of(src, "audio")) if d]
-    expected = max(src_audio) if src_audio else d_src
+    # A track is compared with the source track(s) of the same language when they carry a length: tracks of
+    # one file may differ (Daryl Dixon 2026-12-16: eng ends with the video at 47:26, por runs to 47:44).
+    src_by_lang: dict[str, list[float]] = {}
+    for s in _of(src, "audio"):
+        d = _stream_duration(s)
+        if d:
+            src_by_lang.setdefault(_lang_key(s), []).append(d)
+    src_audio = [d for ds in src_by_lang.values() for d in ds]
+    fallback = max(src_audio) if src_audio else d_src
     checks["audio_duration"] = True
-    if expected:
-        tolerance = max(DURATION_MIN_TOLERANCE, expected * DURATION_PCT_TOLERANCE)
-        for stream in audios:
+    for stream in audios:
+        same_lang = src_by_lang.get(_lang_key(stream))
+        expected = max(same_lang) if same_lang else fallback
+        if expected:
+            tolerance = max(DURATION_MIN_TOLERANCE, expected * DURATION_PCT_TOLERANCE)
             d_audio = _stream_duration(stream)
             if d_audio and d_audio < expected - tolerance:
                 checks["audio_duration"] = False
