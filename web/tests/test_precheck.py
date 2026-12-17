@@ -40,10 +40,11 @@ Dialogue: 0,0:44:10.00,0:44:12.40,Default,,0,0,0,,b
 """
 
 
-def track(tid, lang="por", name="Portuguese", codec_id="S_TEXT/WEBVTT", forced=False, hi=False, ietf="pt-BR"):
+def track(tid, lang="por", name="Portuguese", codec_id="S_TEXT/WEBVTT", forced=False, hi=False, ietf="pt-BR",
+          default=False):
     return {"id": tid, "type": "subtitles", "properties": {
         "codec_id": codec_id, "language": lang, "language_ietf": ietf, "track_name": name,
-        "forced_track": forced, "flag_hearing_impaired": hi}}
+        "forced_track": forced, "flag_hearing_impaired": hi, "default_track": default}}
 
 
 class SubtitleEndTests(unittest.TestCase):
@@ -113,6 +114,12 @@ class WebvttExtractionTests(unittest.TestCase):
         ]}
         self.assertEqual(webvtt_extractions(info, "ep", {"por"}), [
             (2, "ep.por.2.vtt"), (3, "ep.por.3.cc.vtt"), (5, "ep.por.5.forced.vtt")])
+
+    def test_default_track_keeps_default_in_name(self):
+        # City of God S02E06 2026-12-17: without it the (CC) track became the default subtitle of the output
+        info = {"tracks": [track(2, default=True), track(3, name="Portuguese (CC)", hi=True)]}
+        self.assertEqual(webvtt_extractions(info, "ep", {"por"}), [
+            (2, "ep.por.2.default.vtt"), (3, "ep.por.3.cc.vtt")])
 
     def test_portugal_tracks_are_skipped(self):
         info = {"tracks": [track(2, name="Portuguese (Portugal)", ietf="pt-PT"), track(3, ietf="pt-PT", name="")]}

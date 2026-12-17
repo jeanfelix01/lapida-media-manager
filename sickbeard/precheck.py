@@ -94,7 +94,7 @@ def profile_subtitle_languages(profile_ini: Path) -> set[str]:
 
 def webvtt_extractions(mkvmerge_info: dict, stem: str, languages: set[str]) -> list[tuple[int, str]]:
     """(track id, side-car name) of the WebVTT tracks to extract. Names follow SMA's external subtitle rule:
-    ``<video stem>.<language>[.<id>][.forced][.cc].vtt``; Portugal tracks are skipped like in SMA's custom.py."""
+    ``<video stem>.<language>.<id>[.default][.forced][.cc].vtt``; Portugal tracks are skipped like in SMA's custom.py."""
     out: list[tuple[int, str]] = []
     for t in mkvmerge_info.get("tracks") or []:
         props = t.get("properties") or {}
@@ -107,6 +107,8 @@ def webvtt_extractions(mkvmerge_info: dict, stem: str, languages: set[str]) -> l
                               or PORTUGAL_RE.search(str(props.get("track_name") or ""))):
             continue
         name = f"{stem}.{lang}.{t['id']}"
+        if props.get("default_track"):
+            name += ".default"
         if props.get("forced_track"):
             name += ".forced"
         if props.get("flag_hearing_impaired"):
