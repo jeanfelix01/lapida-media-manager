@@ -88,6 +88,32 @@ class CheckStreamsTests(unittest.TestCase):
         r = chk(mkprobe(6534.6, [V, src_a]), mkprobe(6534.6, [V, out_a]))
         self.assertTrue(r.ok)
 
+    def test_audio_track_compared_with_same_language_in_source(self):
+        # Daryl Dixon S01E03 2026-12-16: in the source the eng track already ends at 47:26 (like the video);
+        # only the por track runs to 47:44. The eng output track must be compared with the eng source track.
+        def a(lang, dur):
+            return {"codec_type": "audio", "tags": {"language": lang, "DURATION": dur}}
+        src = mkprobe(2864.064, [V, a("por", "00:47:44.064000000"), a("eng", "00:47:26.976000000")])
+        out = mkprobe(2864.0, [V, a("por", "00:47:44.000000000"), a("eng", "00:47:26.900000000")])
+        r = chk(src, out, mode="video+audio")
+        self.assertTrue(r.checks["audio_duration"], r.reason)
+
+    def test_audio_track_shorter_than_same_language_source_fails(self):
+        def a(lang, dur):
+            return {"codec_type": "audio", "tags": {"language": lang, "DURATION": dur}}
+        src = mkprobe(2864.064, [V, a("por", "00:47:44.064000000"), a("eng", "00:47:26.976000000")])
+        out = mkprobe(2864.0, [V, a("por", "00:47:44.000000000"), a("eng", "00:30:00.000000000")])
+        r = chk(src, out, mode="video+audio")
+        self.assertFalse(r.checks["audio_duration"])
+        self.assertIn("áudio eng termina em 30:00, a origem tem 47:26", r.reason)
+
+    def test_audio_portuguese_variants_match_each_other(self):
+        def a(lang, dur):
+            return {"codec_type": "audio", "tags": {"language": lang, "DURATION": dur}}
+        src = mkprobe(2864.064, [V, a("pob", "00:47:26.976000000"), a("eng", "00:47:44.064000000")])
+        out = mkprobe(2864.0, [V, a("por", "00:47:26.900000000"), a("eng", "00:47:44.000000000")])
+        self.assertTrue(chk(src, out).checks["audio_duration"])
+
     def test_video_codec_must_be_h264_in_full(self):
         r = chk(mkprobe(100, [V, A_ENG]), mkprobe(100, [V_HEVC, A_ENG]))
         self.assertFalse(r.ok)

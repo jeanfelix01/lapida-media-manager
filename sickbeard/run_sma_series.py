@@ -35,6 +35,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from modes import PARTS, compose_profile, detect_platform, mode_parts, parse_mode
+from precheck import check_before_convert
 from profile_check import check_profile
 from validate_output import ValidationResult, validate
 
@@ -1899,6 +1900,25 @@ def run_cloud_workflow(
             if copied_subs:
                 names = ", ".join(p.name for p in copied_subs)
                 print(f"[{ts()}] Legendas externas copiadas para workdir: {names}")
+
+            # 1.1b Pre-checagem: legenda externa mais longa que o video falha aqui, e legendas internas que o
+            # ffmpeg nao le (WebVTT S_TEXT/WEBVTT) viram .vtt externos via MKVToolNix
+            try:
+                pre = check_before_convert(work_file, copied_subs, config_file)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[{ts()}] Aviso: pre-checagem nao rodou: {exc}")
+                pre = None
+            if pre is not None and pre.extracted:
+                copied_subs = copied_subs + pre.extracted
+                names = ", ".join(p.name for p in pre.extracted)
+                print(f"[{ts()}] Legendas extraidas com MKVToolNix: {names}")
+            if pre is not None and pre.problem:
+                print(f"[{ts()}] 1.1b PRE-CHECAGEM REPROVADA: {pre.problem}")
+                _cleanup_work_files(work_dir, origin_file.name, copied_subs)
+                emit_event(origin_file, None, None, tvdbid, movie=movie, status="failed",
+                           error=f"Pré-checagem: {pre.problem}", timings={"download": copy_seconds})
+                counts["fail"] += 1
+                continue
 
             # 1.2 Converter e renomear
             emit_stage("convert", origin_file)
