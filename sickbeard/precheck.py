@@ -34,6 +34,35 @@ _ASS_END = re.compile(r"^Dialogue:[^,]*,[^,]*,(\d+):(\d{2}):(\d{2})[.](\d{1,3})"
 _MKVTOOLNIX_DIRS = (os.environ.get("MM_MKVTOOLNIX", ""), r"C:\Program Files\MKVToolNix")
 
 
+# 9.0.x stops feeding the audio encoder when a subtitle track is sparse or ends early (Clayface, The Man with the
+# Bag: audio cut at 34:48 of 1:53:34, exit code 0). Fixed in 9.1; 8.x is fine.
+_BROKEN_FFMPEG = re.compile(r"^ffmpeg version n?9\.0(?!\d)")
+
+
+def is_broken_ffmpeg(version_line: str) -> bool:
+    return bool(_BROKEN_FFMPEG.match(version_line))
+
+
+def ffmpeg_version_line(ffmpeg: str = "ffmpeg") -> str:
+    """First line of ``ffmpeg -version``; '' when it cannot run (the conversion itself reports that)."""
+    try:
+        proc = subprocess.run([shutil.which(ffmpeg) or ffmpeg, "-version"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return (proc.stdout or "").split("\n", 1)[0].strip()
+
+
+def profile_ffmpeg(profile: Path) -> str:
+    """The ffmpeg SMA will use: ``[Converter] ffmpeg`` of the profile."""
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        parser.read(profile, encoding="utf-8-sig")
+    except (OSError, configparser.Error, UnicodeDecodeError):
+        return "ffmpeg"
+    return parser.get("Converter", "ffmpeg", fallback="").strip() or "ffmpeg"
+
+
 @dataclass
 class PrecheckResult:
     problem: str | None = None

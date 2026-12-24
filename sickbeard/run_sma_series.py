@@ -35,7 +35,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from modes import PARTS, compose_profile, detect_platform, mode_parts, parse_mode
-from precheck import check_before_convert
+from precheck import check_before_convert, ffmpeg_version_line, is_broken_ffmpeg, profile_ffmpeg
 from profile_check import check_profile
 from validate_output import ValidationResult, validate
 
@@ -2057,6 +2057,11 @@ def main() -> int:
                 print(f"  - {div.describe()}", flush=True)
             print("Corrija com: python sickbeard/profile_check.py --fix", flush=True)
             return 1
+    version = ffmpeg_version_line(profile_ffmpeg(config_file))
+    if is_broken_ffmpeg(version):
+        print(f"Erro: {version.split(' Copyright')[0]}: o 9.0.x corta o áudio quando a legenda tem poucas falas. "
+              f"Use 9.1+ ou 8.x.", flush=True)
+        return 1
     if not python_bin.is_file():
         print(f"Erro: python nao encontrado: {python_bin}")
         return 1
