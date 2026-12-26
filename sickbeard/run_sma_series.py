@@ -81,7 +81,12 @@ _PRINT_LOCK = threading.RLock()
 def print(*args, sep: str = " ", end: str = "\n", file=None, flush: bool = False) -> None:  # noqa: A001
     text = sep.join(str(a) for a in args) + end
     with _PRINT_LOCK:
-        builtins.print(text, end="", file=file, flush=flush)
+        try:
+            builtins.print(text, end="", file=file, flush=flush)
+        except UnicodeEncodeError:  # console (cp1252 on Windows) without the character: show "?" and go on
+            encoding = getattr(file or sys.stdout, "encoding", None) or "ascii"
+            text = text.encode(encoding, "replace").decode(encoding)
+            builtins.print(text, end="", file=file, flush=flush)
 
 
 # Minimum free space to keep in work_dir after a pre-download.
@@ -968,6 +973,7 @@ def run_one(
 
     env = os.environ.copy()
     env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"  # decoded as UTF-8 below (accents in file names and titles)
 
     with log_file.open("w", encoding="utf-8") as lf:
         for line in header:
@@ -983,6 +989,8 @@ def run_one(
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 bufsize=1,
                 env=env,
                 cwd=str(sma_root),
