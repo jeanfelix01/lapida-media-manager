@@ -210,7 +210,7 @@ def smoke_test(log: Log = print) -> None:
         subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                         "-f", "lavfi", "-i", "testsrc=duration=2:size=320x240:rate=24",
                         "-f", "lavfi", "-i", "sine=duration=2",
-                        "-c:v", "mpeg4", "-c:a", "mp3", "-shortest", str(sample)], check=True, timeout=60)
+                        "-c:v", "mpeg4", "-c:a", "mp3", "-b:a", "64k", "-shortest", str(sample)], check=True, timeout=60)
         # "pt-br" (sma-patches/04) and not just "pt": the usual name of a Brazilian subtitle
         (Path(tmp) / "Smoke.S01E01.pt-br.srt").write_text("1\n00:00:00,000 --> 00:00:01,500\nOla\n", encoding="utf-8")
         sys.path.insert(0, str(HERE))
@@ -231,6 +231,8 @@ def smoke_test(log: Log = print) -> None:
                 raise SmaError("o SMA não gerou nenhum comando ffmpeg no teste")
             if "-c:s:0 copy" not in commands:  # sma-patches/03: an external .srt is copied, not re-encoded
                 raise SmaError("o patch de legenda externa não está ativo (esperava -c:s:0 copy)")
+            if prof == profile and "-b:a:0 64k" not in commands:  # sma-patches/03: never above the source bitrate
+                raise SmaError("o limite da taxa de áudio pela origem não está ativo (esperava -b:a:0 64k)")
             if "-metadata:s:s:0 language=por" not in commands:  # sma-patches/04
                 raise SmaError(f"a legenda .pt-br.srt não saiu como português ({prof.name})")
     log("teste: plano de conversão ok")
