@@ -108,6 +108,21 @@ class AnalysisModeTests(unittest.TestCase):
         self.assertEqual(self.analyze([V_OK, a_jpn_51, PT])["recommended_mode"], "audio")
         self.assertEqual(self.analyze([V_OK, a_jpn, a_spa_eac3, PT])["recommended_mode"], "audio")
 
+    def test_surround_track_next_to_a_stereo_one_needs_audio(self):
+        """Issue #21: the stereo track made the audio "ok" and the 5.1 one was copied to the output."""
+        for codec, lang in (("aac", "eng"), ("eac3", "eng"), ("eac3", "spa")):
+            surround = {"codec_type": "audio", "codec_name": codec, "channels": 6, "tags": {"language": lang}}
+            for streams in ([V_OK, A_OK, surround, PT], [V_OK, surround, A_OK, PT]):
+                r = self.analyze(streams)
+                self.assertEqual(r["recommended_mode"], "audio", (codec, lang))
+                self.assertIn("canais", r["audio"]["reason"])
+
+    def test_extra_stereo_or_unknown_track_does_not_need_audio(self):
+        for channels in (2, None):
+            extra = {"codec_type": "audio", "codec_name": "ac3", "channels": channels, "tags": {"language": "eng"}}
+            self.assertTrue(self.analyze([V_OK, A_OK, extra, PT])["skip"], channels)
+
+
 class ActiveJobModeTests(unittest.TestCase):
     def test_active_job_reports_its_mode(self):
         job = {"running": True, "start_time": 1.0, "cmd": ["py", "run.py", "--mode=video+legendas", "--x"]}
