@@ -243,7 +243,7 @@ Antes de substituir o original, o arquivo convertido precisa passar em todos est
 
 - duração igual (± max(5 s, 0,5%)), inclusive **de cada faixa de áudio**;
 - vídeo H.264 quando o vídeo foi processado;
-- áudio em português se a origem tinha; legenda pt-BR se a origem tinha;
+- áudio em português se a origem tinha, e nunca só ele se a origem tinha outro idioma; legenda pt-BR se a origem tinha;
 - três trechos de 20 s decodificados sem erro;
 - tamanho menor que a origem quando o vídeo foi reconvertido (até 1% maior se o vídeo H.264 só foi copiado).
 

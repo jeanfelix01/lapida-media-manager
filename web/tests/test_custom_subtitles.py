@@ -56,5 +56,44 @@ class CustomSubtitleTests(unittest.TestCase):
         self.assertEqual(kept([sub(3, codec="unknown"), sub(4, title="Portuguese")]), [4])
 
 
+def audio(i, lang):
+    return N(index=i, type="audio", metadata={"language": lang}, disposition={}, codec="aac")
+
+
+def kept_audio(langs, original, allowed=("por", "eng")):
+    """Languages kept by the hook plus SMA's own rule: allowed list with the original language added."""
+    tracks = [audio(i, lang) for i, lang in enumerate(langs, 1)]
+    awl = list(allowed)
+    if awl and original and original not in awl:
+        awl.append(original)
+    mp = N(log=_Log(), settings=N(awl=awl))
+    info = N(subtitle=[], audio=tracks)
+    tagdata = N(original_language=original) if original else None
+    return [a.metadata["language"] for a in tracks
+            if not custom.skipStream(mp, a, info, "x", tagdata) and (not awl or a.metadata["language"] in awl)]
+
+
+class CustomAudioLanguageTests(unittest.TestCase):
+    """Issue #24: the language TMDB calls original may not be the one in the file."""
+
+    def test_track_kept_when_the_original_language_is_not_in_the_file(self):
+        self.assertEqual(kept_audio(["por", "spa"], "fra"), ["por", "spa"])
+        self.assertEqual(kept_audio(["por", "eng", "spa"], "fra"), ["por", "eng", "spa"])
+
+    def test_tracks_kept_when_the_original_language_is_unknown(self):
+        self.assertEqual(kept_audio(["por", "spa"], None), ["por", "spa"])
+
+    def test_never_leaves_only_portuguese(self):
+        self.assertEqual(kept_audio(["por", "spa"], "por"), ["por", "spa"])
+        self.assertEqual(kept_audio(["por", "spa", "fra"], "por"), ["por", "spa", "fra"])
+
+    def test_dubs_still_dropped_when_the_original_is_in_the_file(self):
+        self.assertEqual(kept_audio(["por", "eng", "spa", "fra"], "eng"), ["por", "eng"])
+        self.assertEqual(kept_audio(["por", "jpn", "spa"], "jpn"), ["por", "jpn"])
+
+    def test_copy_modes_keep_every_track(self):
+        self.assertEqual(kept_audio(["por", "spa", "fra"], "ita", allowed=()), ["por", "spa", "fra"])
+
+
 if __name__ == "__main__":
     unittest.main()
