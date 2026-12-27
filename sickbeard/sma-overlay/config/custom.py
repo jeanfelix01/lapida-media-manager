@@ -21,7 +21,12 @@ Unreadable subtitles - any language: a subtitle whose codec ffmpeg does not
   is dropped. SMA would treat it as image-based and convert it to dvdsub, and
   ffmpeg fails the whole file ("no decoder found for: none").
 
-Non-Portuguese streams are left to the autoProcess*.ini language rules.
+Audio languages - SMA keeps the profile's languages plus the original language
+  TMDB reports, and that one may not be in the file (issue #24: TMDB says French,
+  the track is Spanish). Then, or when dropping would leave only Portuguese,
+  no audio track is dropped because of its language.
+
+Other non-Portuguese streams are left to the autoProcess*.ini language rules.
 """
 
 import re
@@ -112,8 +117,23 @@ def _is_regular_pt_audio(stream):
     )
 
 
+def _keep_every_audio_language(allowed, info, tagdata):
+    """True when the allowed languages cannot be trusted to include the original audio."""
+    present = {_lang(a) for a in info.audio}
+    original = getattr(tagdata, "original_language", None)
+    return original not in present or not any(lang in allowed and lang not in PT_LANGS for lang in present)
+
+
 def skipStream(mp, stream, info, path, tagdata):
     stype = getattr(stream, "type", None)
+
+    if stype == "audio":
+        # The list SMA checks right after this hook; empty means every language is accepted.
+        allowed = mp.settings.awl
+        if allowed and _lang(stream) not in allowed and _keep_every_audio_language(allowed, info, tagdata):
+            extra = sorted({_lang(a) for a in info.audio} - set(allowed))
+            mp.log.info("Keeping audio in %s: it may be the original language." % ", ".join(extra))
+            allowed.extend(extra)
 
     if stype == "subtitle" and _is_unreadable(stream):
         mp.log.info(

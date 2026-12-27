@@ -130,12 +130,16 @@ def check_streams(src: dict, out: dict, *, mode: str, src_size: int, out_size: i
         checks["video"] = True
 
     audios = _of(out, "audio")
+    foreign = sorted({_lang_key(s) for s in _of(src, "audio")} - {"por", "und", ""})
     if not audios:
         checks["audio"] = False
         reasons.append("sem faixa de áudio")
     elif any(is_portuguese(s) for s in _of(src, "audio")) and not any(is_portuguese(s) for s in audios):
         checks["audio"] = False
         reasons.append("áudio em português sumiu")
+    elif foreign and all(is_portuguese(s) for s in audios):
+        checks["audio"] = False
+        reasons.append(f"só sobrou áudio em português; a origem também tem {', '.join(foreign)}")
     else:
         checks["audio"] = True
 
