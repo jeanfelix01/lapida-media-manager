@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 
 from automation import (
     AutoQueue,
+    _norm_path,
     acervo_blocked,
     by_priority,
     episode_is_playing,
@@ -100,6 +101,24 @@ def plex_refresh(url: str, token: str, folder: str) -> None:
 
 def sonarr_rescan(sonarr_request: Callable, series_id: int) -> None:
     sonarr_request("command", method="POST", body={"name": "RescanSeries", "seriesId": int(series_id)})
+
+
+def arr_current_file(item: dict, sonarr_request: Callable, radarr_request: "Callable | None") -> dict | None:
+    """The file Radarr/Sonarr has now for the item's movie/episode ({"id", "path", ...}); None if it has none."""
+    if item_kind(item) == "movie":
+        if not item.get("movie_id") or not radarr_request:
+            return None
+        current = (radarr_request(f"movie/{item['movie_id']}") or {}).get("movieFile")
+    else:
+        if not item.get("series_id"):
+            return None
+        wanted = (int(item.get("season") or 0), int(item.get("episode") or 0))
+        episode = next((e for e in sonarr_request("episode", {"seriesId": item["series_id"]}) or []
+                        if (e.get("seasonNumber"), e.get("episodeNumber")) == wanted), None)
+        if not episode or not episode.get("episodeFileId"):
+            return None
+        current = sonarr_request(f"episodefile/{episode['episodeFileId']}")
+    return current if current and current.get("path") else None
 
 
 def _history_records(request: Callable, since_id: int, extra_params: dict) -> tuple[list[dict], int]:
@@ -631,7 +650,7 @@ class AutoWorker:
         else:
             self.deps.log(f"[auto] Convertendo: {_label(item)} (modo {mode}, job {job_id})")
 
-    def _prepare(self, item: dict, now: float, cfg: dict) -> "tuple[str, str | None] | None":
+    def _prepare(self, item: dict, now: float, cfg: dict, follow: bool = True) -> "tuple[str, str | None] | None":
         """(mode, rclone source or None) when the item can be converted now.
 
         Otherwise the item is updated (skipped / failed / waiting for the file) and None returned.
@@ -652,7 +671,10 @@ class AutoWorker:
                 if self._forced_still_valid(item, lambda: self.deps.remote_size(remote) if self.deps.remote_size else None):
                     return item["forced_mode"], remote
                 return self._remote_mode(item, path, remote)
-            if now - float(item.get("created_at") or now) > MISSING_GIVE_UP_SECONDS:
+            if follow and self._follow_moved_file(item, now):
+                return self._prepare(item, now, cfg, follow=False) if item["status"] == "pending" else None
+            waiting_since = max(float(item.get("created_at") or now), float(item.get("path_changed_at") or 0))
+            if now - waiting_since > MISSING_GIVE_UP_SECONDS:
                 self.queue.update(item["id"], status="failed", error="arquivo nao apareceu no drive em 24h")
             else:
                 recheck = max(1, int(cfg.get("recheck_minutes") or 2)) * 60
@@ -671,6 +693,33 @@ class AutoWorker:
             self.queue.update(item["id"], status="skipped", note=analysis.get("skip_reason") or "ja no padrao")
             return None
         return mode, None
+
+    def _follow_moved_file(self, item: dict, now: float) -> bool:
+        """Radarr/Sonarr moved or renamed the file after it was queued (issue #18): point the item at the
+        current path, or skip it when another item already covers that path. False when nothing changed."""
+        if item.get("reconvert"):
+            return False  # the service may point at the broken output this item is meant to replace
+        try:
+            current = arr_current_file(item, self.deps.sonarr_request, self.deps.radarr_request)
+        except Exception:  # noqa: BLE001 - service unreachable: keep waiting for the known path
+            return False
+        old = item.get("sonarr_path") or ""
+        if not current or current["path"] == old:
+            return False
+        local_path = self.deps.map_path(current["path"])
+        if any(i["id"] != item["id"] and _norm_path(i.get("local_path")) == _norm_path(local_path)
+               for i in self.queue.by_status("pending", "converting", "converted")):
+            fields = {"status": "skipped", "note": "arquivo mudou de lugar; outro item da fila ja cobre o caminho atual"}
+        else:
+            fields = {"sonarr_path": current["path"], "local_path": local_path,
+                      "release_group": current.get("releaseGroup"), "path_changed_at": now,
+                      "movie_file_id" if item_kind(item) == "movie" else "episode_file_id": current.get("id")}
+            if not item.get("forced_size") and posixpath.basename(old) != posixpath.basename(current["path"]):
+                fields["forced_mode"] = None  # maybe another file: analyse it
+        self.queue.update(item["id"], **fields)
+        item.update(fields)
+        self.deps.log(f"[auto] {_label(item)}: arquivo mudou de lugar: {old} -> {current['path']}")
+        return True
 
     def _forced_still_valid(self, item: dict, current_size) -> bool:
         """An Acervo mode applies only to the file that was analysed. If the file changed since (an upgrade
