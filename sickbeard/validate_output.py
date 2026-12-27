@@ -23,6 +23,7 @@ DECODE_SECONDS = 20
 # Same rules as SMA's config/custom.py (_PORTUGAL_RE / _BRAZIL_RE): those tracks are dropped.
 PORTUGAL_RE = re.compile(r"portugal|european|europeu|\bpt[-_ ]?pt\b|\(pt\)", re.IGNORECASE)
 BRAZIL_RE = re.compile(r"brazil|brasil|\bpt[-_ ]?br\b|\bpob\b", re.IGNORECASE)
+COPIED_VIDEO_GROWTH_ALLOWED = 1.01  # video mode, but SMA copied the h264 track: nothing shrinks (issue #17)
 NON_H264_GROWTH_ALLOWED = 1.5  # HEVC/AV1 -> H.264 is for compatibility and often grows
 PT_SIDECAR_TAGS = (".pt.", ".pt-br.", ".por.", ".pob.")
 
@@ -103,7 +104,7 @@ def _of(info: dict, kind: str) -> list[dict]:
 
 
 def check_streams(src: dict, out: dict, *, mode: str, src_size: int, out_size: int,
-                  expect_pt_sub: bool) -> ValidationResult:
+                  expect_pt_sub: bool, video_copied: bool = False) -> ValidationResult:
     video_mode = processes_video(mode)
     checks: dict[str, bool] = {}
     reasons: list[str] = []
@@ -169,6 +170,8 @@ def check_streams(src: dict, out: dict, *, mode: str, src_size: int, out_size: i
     src_video = next(iter(_of(src, "video")), {})
     if video_mode and src_video.get("codec_name", "h264") != "h264":
         checks["size"] = out_size <= src_size * NON_H264_GROWTH_ALLOWED
+    elif video_mode and video_copied:
+        checks["size"] = out_size <= src_size * COPIED_VIDEO_GROWTH_ALLOWED
     elif video_mode:
         checks["size"] = out_size < src_size
     else:
@@ -270,13 +273,14 @@ def expect_pt_subtitle(src_probe: dict, sidecars: list[Path], profile_ini: Path)
     return False
 
 
-def validate(source: Path, output: Path, *, mode: str, profile_ini: Path, sidecars: list[Path]) -> ValidationResult:
+def validate(source: Path, output: Path, *, mode: str, profile_ini: Path, sidecars: list[Path],
+             video_copied: bool = False) -> ValidationResult:
     src = probe(source)
     out = probe(output)
     result = check_streams(
         src, out, mode=mode,
         src_size=source.stat().st_size, out_size=output.stat().st_size,
-        expect_pt_sub=expect_pt_subtitle(src, sidecars, profile_ini),
+        expect_pt_sub=expect_pt_subtitle(src, sidecars, profile_ini), video_copied=video_copied,
     )
     errors = decode_errors(output, _duration(out) or 0.0)
     result.checks["decode"] = not errors

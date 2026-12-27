@@ -245,7 +245,7 @@ Antes de substituir o original, o arquivo convertido precisa passar em todos est
 - vídeo H.264 quando o vídeo foi processado;
 - áudio em português se a origem tinha; legenda pt-BR se a origem tinha;
 - três trechos de 20 s decodificados sem erro;
-- tamanho menor que a origem quando o vídeo foi reconvertido.
+- tamanho menor que a origem quando o vídeo foi reconvertido (até 1% maior se o vídeo H.264 só foi copiado).
 
 Reprovou: o convertido é apagado, o original fica intacto e o item vai para `failed` com o motivo. Uma falha não é repetida sozinha (fica para análise). `[Behavior] validate_output = false` desliga a validação, mas não é recomendado.
 

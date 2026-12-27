@@ -1366,6 +1366,13 @@ def emit_series_event(
     print(f"MM_SERIES_EVENT {json.dumps(payload, ensure_ascii=False)}", flush=True)
 
 
+def video_was_copied(result_json: dict | None) -> bool:
+    """True when SMA kept the source video track as it was (codec "copy" in its options)."""
+    options = (result_json or {}).get("options")
+    video = options.get("video") if isinstance(options, dict) else None
+    return isinstance(video, dict) and video.get("codec") == "copy"
+
+
 def validate_conversion(
     source: Path,
     result: RunResult,
@@ -1382,7 +1389,8 @@ def validate_conversion(
         print(f"[{ts()}] AVISO: origem nao existe mais ({source.name}); validacao pulada")
         return None
     try:
-        return validate(source, result.output_file, mode=mode, profile_ini=config_file, sidecars=sidecars)
+        return validate(source, result.output_file, mode=mode, profile_ini=config_file, sidecars=sidecars,
+                        video_copied=video_was_copied(result.result_json))
     except Exception as exc:  # noqa: BLE001 - an unverifiable output is a failed output
         return ValidationResult(False, f"validação falhou: {exc}", {})
 
