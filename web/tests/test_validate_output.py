@@ -134,6 +134,20 @@ class CheckStreamsTests(unittest.TestCase):
     def test_por_audio_not_required_when_source_lacks_it(self):
         self.assertTrue(chk(mkprobe(100, [V, A_ENG]), mkprobe(100, [V, A_ENG])).ok)
 
+    def test_output_with_only_the_portuguese_dub_fails(self):
+        spa = {"codec_type": "audio", "tags": {"language": "spa"}}
+        r = chk(mkprobe(100, [V, A_POR, spa]), mkprobe(100, [V, A_POR]))
+        self.assertFalse(r.checks["audio"])
+        self.assertIn("spa", r.reason)
+
+    def test_dropping_some_dubs_is_ok(self):
+        spa = {"codec_type": "audio", "tags": {"language": "spa"}}
+        self.assertTrue(chk(mkprobe(100, [V, A_POR, A_ENG, spa]), mkprobe(100, [V, A_POR, A_ENG])).ok)
+
+    def test_untagged_source_track_is_not_a_lost_language(self):
+        und = {"codec_type": "audio", "tags": {"language": "und"}}
+        self.assertTrue(chk(mkprobe(100, [V, A_POR, und, {"codec_type": "audio"}]), mkprobe(100, [V, A_POR])).ok)
+
     def test_no_audio_at_all_fails(self):
         self.assertFalse(chk(mkprobe(100, [V, A_ENG]), mkprobe(100, [V])).checks["audio"])
 
