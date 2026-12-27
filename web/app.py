@@ -838,8 +838,12 @@ def _analyze_file(path: Path, target: dict, min_size_mb: int = 0, size_override:
     all_compatible = bool(audio_streams) and all(
         a["codec"] in target.get("audio_codecs", ["aac"]) and (not max_ch or int(a["channels"] or 99) <= max_ch)
         for a in result["audio"]["streams"])
-    result["audio"]["ok"] = audio_ok or all_compatible
-    if audio_ok:
+    # One track above the limit is enough: without the audio part SMA copies it as it is (issue #21).
+    above_limit = bool(max_ch) and any(int(a["channels"] or 0) > max_ch for a in result["audio"]["streams"])
+    result["audio"]["ok"] = (audio_ok or all_compatible) and not above_limit
+    if above_limit:
+        result["audio"]["reason"] = f"faixa de áudio com mais de {max_ch} canais"
+    elif audio_ok:
         result["audio"]["reason"] = "stream AAC compatível encontrada"
     elif all_compatible:
         result["audio"]["reason"] = "todas as faixas já em AAC compatível"
