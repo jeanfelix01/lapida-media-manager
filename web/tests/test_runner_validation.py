@@ -35,7 +35,16 @@ class ValidateConversionTests(unittest.TestCase):
                                            sidecars=[Path("s.srt")], enabled=True)
         self.assertIs(r, ok)
         v.assert_called_once_with(SRC, Path("out.mkv"), mode="audio", profile_ini=Path("a.ini"),
-                                  sidecars=[Path("s.srt")])
+                                  sidecars=[Path("s.srt")], video_copied=False)
+
+    def test_tells_when_sma_copied_the_video(self):
+        for options, copied in (({"video": {"codec": "copy"}}, True), ({"video": {"codec": "h264qsv"}}, False),
+                                ({"video": None}, False), (None, False)):
+            res = result()
+            res.result_json = {"options": options}
+            with mock.patch.object(runner, "validate") as v:
+                runner.validate_conversion(SRC, res, mode="full", config_file=Path("a.ini"), sidecars=[], enabled=True)
+            self.assertIs(v.call_args.kwargs["video_copied"], copied, options)
 
     def test_exception_becomes_failure(self):
         with mock.patch.object(runner, "validate", side_effect=OSError("x")):

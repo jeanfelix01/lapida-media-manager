@@ -30,8 +30,9 @@ A_ENG = {"codec_type": "audio", "tags": {"language": "eng"}}
 S_POR = {"codec_type": "subtitle", "tags": {"language": "por"}}
 
 
-def chk(src, out, mode="full", src_size=1000, out_size=500, expect_pt_sub=False):
-    return check_streams(src, out, mode=mode, src_size=src_size, out_size=out_size, expect_pt_sub=expect_pt_sub)
+def chk(src, out, mode="full", src_size=1000, out_size=500, expect_pt_sub=False, **kwargs):
+    return check_streams(src, out, mode=mode, src_size=src_size, out_size=out_size, expect_pt_sub=expect_pt_sub,
+                         **kwargs)
 
 
 class CheckStreamsTests(unittest.TestCase):
@@ -152,6 +153,19 @@ class CheckStreamsTests(unittest.TestCase):
 
     def test_size_h264_source_must_shrink(self):
         self.assertFalse(chk(mkprobe(100, [V, A_ENG]), mkprobe(100, [V, A_ENG]), src_size=1000, out_size=1001).ok)
+
+    def test_size_copied_video_may_grow_up_to_1pct(self):
+        """Issue #17: SMA copied the h264 video; remuxing alone made the file 0.13% bigger."""
+        src = out = mkprobe(100, [V, A_ENG])
+        for mode in ("video+legendas", "full"):
+            self.assertTrue(chk(src, out, mode=mode, out_size=1010, video_copied=True).ok, mode)
+            self.assertFalse(chk(src, out, mode=mode, out_size=1011, video_copied=True).ok, mode)
+            self.assertFalse(chk(src, out, mode=mode, out_size=1001, video_copied=False).ok, mode)
+
+    def test_copied_video_does_not_change_the_other_size_rules(self):
+        h264 = mkprobe(100, [V, A_ENG])
+        self.assertTrue(chk(h264, h264, mode="legendas", out_size=1020, video_copied=True).ok)
+        self.assertFalse(chk(mkprobe(100, [V_HEVC, A_ENG]), mkprobe(100, [V_HEVC, A_ENG]), video_copied=True).ok)
 
     def test_size_legendas_allows_2pct(self):
         src, out = mkprobe(100, [V, A_ENG]), mkprobe(100, [V, A_ENG])
