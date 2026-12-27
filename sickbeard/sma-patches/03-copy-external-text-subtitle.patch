@@ -1,8 +1,55 @@
 diff --git a/resources/mediaprocessor.py b/resources/mediaprocessor.py
-index 80e88a5..36a4994 100644
+index 4168480..4628a58 100644
 --- a/resources/mediaprocessor.py
 +++ b/resources/mediaprocessor.py
-@@ -1300,7 +1300,10 @@ class MediaProcessor:
+@@ -4,6 +4,7 @@ import time
+ import json
+ import sys
+ import shutil
++import subprocess
+ import logging
+ import re
+ from converter import Converter, FFMpegConvertError, ConverterError
+@@ -385,6 +386,25 @@ class MediaProcessor:
+     def isAudioStreamAtmos(self, stream):
+         return stream.profile and "atmos" in stream.profile.lower()
+ 
++    # media-manager: bitrate (kbps) of a source audio stream, None if unknown. Matroska only has it when the muxer wrote
++    # BPS tags; without them it is measured from the packet sizes (lossless codecs are always above our targets).
++    def sourceAudioBitrate(self, stream, info, inputfile):
++        if stream.bitrate:
++            return int(stream.bitrate / 1000)
++        if stream.codec not in ('aac', 'opus', 'vorbis') or not info.format.duration:
++            return None
++        try:
++            proc = subprocess.run([self.converter.ffmpeg.ffprobe_path, '-v', 'error', '-select_streams', str(stream.index),
++                                   '-show_entries', 'packet=size', '-of', 'csv=p=0', inputfile],
++                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True)
++            size = sum(int(x) for x in proc.stdout.replace(b',', b' ').split() if x.isdigit())
++            return int(size * 8 / info.format.duration / 1000) or None
++        except KeyboardInterrupt:
++            raise
++        except:
++            self.log.exception("Unable to measure the bitrate of audio stream %s." % stream.index)
++            return None
++
+     # Determine if a file can be read by FFPROBE and is a subtitle only
+     def isValidSubtitleSource(self, inputfile):
+         _, _, extension = self.parseFile(inputfile)
+@@ -1081,6 +1101,12 @@ class MediaProcessor:
+                 abitrate = self.settings.amaxbitrate
+                 acodec = self.settings.acodec[0]
+ 
++            # media-manager: re-encoding above the source bitrate only makes the file bigger
++            source_bitrate = self.sourceAudioBitrate(a, info, inputfile) if acodec != 'copy' else None
++            if source_bitrate and abitrate > source_bitrate:
++                self.log.debug("Calculated bitrate of %d exceeds the source bitrate %d, using the source value." % (abitrate, source_bitrate))
++                abitrate = source_bitrate
++
+             # Force copy if Atmos
+             if self.settings.audio_atmos_force_copy and self.isAudioStreamAtmos(a):
+                 self.log.debug("Source audio stream contains Atmos data, forcing codec copy to preserve [audio-atmos-force-copy].")
+@@ -1300,7 +1326,10 @@ class MediaProcessor:
              if image_based and self.settings.embedimgsubs and self.settings.scodec_image and len(self.settings.scodec_image) > 0:
                  scodec = self.settings.scodec_image[0]
              elif not image_based and self.settings.embedsubs and self.settings.scodec and len(self.settings.scodec) > 0:
